@@ -6,29 +6,22 @@
         private string courseName = string.Empty;
         private string courseCode = string.Empty;
         private string? courseDescription;
-        private string semester = string.Empty;
-        private string joinCode = string.Empty;
         private bool isActive;
         private DateTime createdAt;
 
-       
         public Course()
         {
-            createdAt = DateTime.UtcNow;
-            isActive = true;
-            joinCode = GenerateJoinCode();
+            this.CreatedAt = DateTime.UtcNow;
+            this.IsActive = true;
         }
 
-        
-        public Course(string courseName, string courseCode, string semester, string? courseDescription = null)
+        public Course(string courseName, string courseCode, string? courseDescription = null, bool isActive = true)
         {
             this.CourseName = courseName;
             this.CourseCode = courseCode;
-            this.Semester = semester;
             this.CourseDescription = courseDescription;
             this.CreatedAt = DateTime.UtcNow;
-            this.IsActive = true;
-            this.JoinCode = GenerateJoinCode();
+            this.IsActive = isActive;
         }
 
         public int Id
@@ -64,23 +57,6 @@
             }
         }
 
-        public string Semester
-        {
-            get { return semester; } 
-            set
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Semester cannot be empty.");
-                semester = value.Trim(); 
-            }
-        }
-
-        public string JoinCode
-        {
-            get { return joinCode; }
-            private set { joinCode = value; } 
-        }
-
         public string? CourseDescription
         {
             get { return courseDescription; }
@@ -102,12 +78,6 @@
                     throw new ArgumentException("CreatedAt cannot be in the future.");
                 createdAt = value;
             }
-        }
-
-      
-        private static string GenerateJoinCode()
-        {
-            return Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper();
         }
     }
 }
