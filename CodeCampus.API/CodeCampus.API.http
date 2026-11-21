@@ -1,0 +1,6 @@
+@CodeCampus.API_HostAddress = http://localhost:5157
+
+GET {{CodeCampus.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
