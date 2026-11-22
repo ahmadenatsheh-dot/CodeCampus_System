@@ -8,23 +8,21 @@
         private DateTime endDate;
         private bool isActive;
 
-        public Semester()
+        private Semester()
         {
-            this.IsActive = true;
         }
 
         public Semester(string semesterName, DateTime startDate, DateTime endDate, bool isActive = true)
         {
             this.SemesterName = semesterName;
-            this.StartDate = startDate;
-            this.EndDate = endDate;
+            this.SetDates(startDate, endDate);
             this.IsActive = isActive;
         }
 
         public int Id
         {
             get { return id; }
-           private set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("Semester ID must be greater than 0.");
@@ -48,6 +46,8 @@
             get { return startDate; }
             set
             {
+                if (value == default)
+                    throw new ArgumentException("Start date cannot be the default value.");
                 if (endDate != default && value >= endDate)
                     throw new ArgumentException("Start date must be before the end date.");
                 startDate = value;
@@ -59,6 +59,8 @@
             get { return endDate; }
             set
             {
+                if (value == default)
+                    throw new ArgumentException("End date cannot be the default value.");
                 if (startDate != default && value <= startDate)
                     throw new ArgumentException("End date must be after the start date.");
                 endDate = value;
@@ -71,6 +73,17 @@
             set { isActive = value; }
         }
 
-        
+        public void SetDates(DateTime newStartDate, DateTime newEndDate)
+        {
+            if (newStartDate == default)
+                throw new ArgumentException("Start date cannot be the default value.");
+            if (newEndDate == default)
+                throw new ArgumentException("End date cannot be the default value.");
+            if (newEndDate <= newStartDate)
+                throw new ArgumentException("End date must be after the start date.");
+
+            this.startDate = newStartDate;
+            this.endDate = newEndDate;
+        }
     }
 }

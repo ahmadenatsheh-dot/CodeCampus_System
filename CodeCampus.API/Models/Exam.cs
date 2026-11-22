@@ -9,7 +9,7 @@
         private DateTime endTime;
         private int? maxAllowedViolations;
 
-        public Exam()
+        private Exam()
         {
         }
 
@@ -17,15 +17,14 @@
         {
             this.Title = title;
             this.DurationInMinutes = durationInMinutes;
-            this.StartTime = startTime;
-            this.EndTime = endTime;
+            this.SetSchedule(startTime, endTime);
             this.MaxAllowedViolations = maxAllowedViolations;
         }
 
         public int Id
         {
             get { return id; }
-            set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("Exam ID must be greater than 0.");
@@ -62,6 +61,8 @@
             {
                 if (value == default)
                     throw new ArgumentException("StartTime cannot be the default value.");
+                if (endTime != default && value >= endTime)
+                    throw new ArgumentException("StartTime must be before EndTime.");
                 startTime = value;
             }
         }
@@ -88,6 +89,19 @@
                     throw new ArgumentException("Max allowed violations cannot be negative.");
                 maxAllowedViolations = value;
             }
+        }
+
+        public void SetSchedule(DateTime newStartTime, DateTime newEndTime)
+        {
+            if (newStartTime == default)
+                throw new ArgumentException("StartTime cannot be the default value.");
+            if (newEndTime == default)
+                throw new ArgumentException("EndTime cannot be the default value.");
+            if (newEndTime <= newStartTime)
+                throw new ArgumentException("EndTime must be after StartTime.");
+
+            this.startTime = newStartTime;
+            this.endTime = newEndTime;
         }
 
         public bool IsNotStartedYet => DateTime.UtcNow < StartTime;

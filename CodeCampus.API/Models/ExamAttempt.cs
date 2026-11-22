@@ -11,11 +11,8 @@
         private int violationCount;
         private int? maxAllowedViolations;
 
-        public ExamAttempt()
+        private ExamAttempt()
         {
-            this.startedAt = DateTime.UtcNow;
-            this.isSubmitted = false;
-            this.violationCount = 0;
         }
 
         public ExamAttempt(Exam exam)
@@ -43,7 +40,7 @@
         public int Id
         {
             get { return id; }
-           private set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("ExamAttempt ID must be greater than 0.");
@@ -100,7 +97,7 @@
         public bool IsSubmitted
         {
             get { return isSubmitted; }
-            set { isSubmitted = value; }
+            private set { isSubmitted = value; }
         }
 
         public int ViolationCount
@@ -145,7 +142,7 @@
 
         public bool IsFullyGraded(IEnumerable<StudentAnswer> answers)
         {
-            return answers != null && answers.All(a => a.EarnedMarks.HasValue);
+            return answers != null && answers.Any() && answers.All(a => a.EarnedMarks.HasValue);
         }
 
         public void RegisterViolation()

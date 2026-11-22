@@ -2,26 +2,26 @@
 {
     public class Section
     {
-      private int id;
+        private int id;
         private int sectionNumber;
         private int? maxCapacity;
         private string joinCode = string.Empty;
         private bool isActive;
         private DateTime createdAt;
-        public Section()
+
+        private Section()
         {
-            this.CreatedAt = DateTime.UtcNow;
-            this.IsActive = true;
-            this.JoinCode = GenerateJoinCode().Trim().ToUpper();
         }
+
         public Section(int sectionNumber, int? maxCapacity = null)
         {
             this.SectionNumber = sectionNumber;
             this.MaxCapacity = maxCapacity;
             this.CreatedAt = DateTime.UtcNow;
             this.IsActive = true;
-            this.JoinCode = GenerateJoinCode().Trim().ToUpper();
+            this.RegenerateJoinCode();
         }
+
         public int Id
         {
             get { return id; }
@@ -32,6 +32,7 @@
                 id = value;
             }
         }
+
         public int SectionNumber
         {
             get { return sectionNumber; }
@@ -42,6 +43,7 @@
                 sectionNumber = value;
             }
         }
+
         public int? MaxCapacity
         {
             get { return maxCapacity; }
@@ -52,31 +54,40 @@
                 maxCapacity = value;
             }
         }
+
         public string JoinCode
         {
             get { return joinCode; }
-            set
+            private set
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Join code cannot be empty.");
                 joinCode = value.Trim().ToUpper();
             }
         }
+
         public bool IsActive
         {
             get { return isActive; }
             set { isActive = value; }
         }
+
         public DateTime CreatedAt
         {
             get { return createdAt; }
-            set 
-            { 
-                if(value > DateTime.UtcNow.AddMinutes(1))
+            private set
+            {
+                if (value > DateTime.UtcNow.AddMinutes(1))
                     throw new ArgumentException("Created date cannot be in the future.");
-                createdAt = value; 
+                createdAt = value;
             }
         }
+
+        public void RegenerateJoinCode()
+        {
+            this.JoinCode = GenerateJoinCode();
+        }
+
         private static string GenerateJoinCode()
         {
             return Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper();

@@ -9,7 +9,7 @@ namespace CodeCampus.API.Models
         private bool? isCorrect;
         private double? earnedMarks;
 
-        public StudentAnswer()
+        private StudentAnswer()
         {
         }
 
@@ -32,7 +32,12 @@ namespace CodeCampus.API.Models
         public string? SelectedAnswer
         {
             get { return selectedAnswer; }
-            set { selectedAnswer = string.IsNullOrWhiteSpace(value) ? null : value; }
+            private set
+            {
+                selectedAnswer = string.IsNullOrWhiteSpace(value) ? null : value;
+                this.IsCorrect = null;
+                this.EarnedMarks = null;
+            }
         }
 
         public bool? IsCorrect
