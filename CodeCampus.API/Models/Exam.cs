@@ -4,30 +4,24 @@
     {
         private int id;
         private string title = string.Empty;
-        private string ? description;
+        private int durationInMinutes;
         private DateTime startTime;
         private DateTime endTime;
-        private bool isPublished;
-        private bool isPractice;
-        private double totalMarks;
-        private int durationInMinutes;
+        private int? maxAllowedViolations;
 
         public Exam()
         {
-            this.IsPublished = false;
-            this.IsPractice = false;
         }
-        public Exam(string title, DateTime startTime, DateTime endTime, double totalMarks, int durationInMinutes, string? description = null, bool isPublished = false, bool isPractice = false)
+
+        public Exam(string title, int durationInMinutes, DateTime startTime, DateTime endTime, int? maxAllowedViolations = null)
         {
             this.Title = title;
+            this.DurationInMinutes = durationInMinutes;
             this.StartTime = startTime;
             this.EndTime = endTime;
-            this.TotalMarks = totalMarks;
-            this.DurationInMinutes = durationInMinutes;
-            this.Description = description;
-            this.IsPublished = isPublished;
-            this.IsPractice = isPractice;
+            this.MaxAllowedViolations = maxAllowedViolations;
         }
+
         public int Id
         {
             get { return id; }
@@ -38,6 +32,7 @@
                 id = value;
             }
         }
+
         public string Title
         {
             get { return title; }
@@ -48,63 +43,55 @@
                 title = value.Trim();
             }
         }
-        public string? Description
-        {
-            get { return description; }
-            set { description = value?.Trim(); }
-        }
-        public DateTime StartTime
-        {
-            get { return startTime; }
-            set
-            {
-                if (endTime != default && value >= endTime)
-                    throw new ArgumentException("Start time must be before the end time.");
-                startTime = value;
-            }
-        }       
-       
-        public DateTime EndTime
-        {
-            get { return endTime; }
-            set
-            {
-                if (startTime != default && value <= startTime)
-                    throw new ArgumentException("End time must be after the start time.");
-                endTime = value;
-            }
-        }
-       
-        public bool IsPublished
-        {
-            get { return isPublished; }
-            set { isPublished = value; }
-        }
-        public bool IsPractice
-        {
-            get { return isPractice; }
-            set { isPractice = value; }
-        }
-        public double TotalMarks
-        {
-            get { return totalMarks; }
-            set
-            {
-                if (value < 0)
-                    throw new ArgumentException("Total marks cannot be negative.");
-                totalMarks = value;
-            }
-        }
+
         public int DurationInMinutes
         {
             get { return durationInMinutes; }
             set
             {
                 if (value <= 0)
-                    throw new ArgumentException("Duration must be a positive integer.");
+                    throw new ArgumentException("Duration must be greater than 0 minutes.");
                 durationInMinutes = value;
             }
         }
 
+        public DateTime StartTime
+        {
+            get { return startTime; }
+            set
+            {
+                if (value == default)
+                    throw new ArgumentException("StartTime cannot be the default value.");
+                startTime = value;
+            }
+        }
+
+        public DateTime EndTime
+        {
+            get { return endTime; }
+            set
+            {
+                if (value == default)
+                    throw new ArgumentException("EndTime cannot be the default value.");
+                if (startTime != default && value <= startTime)
+                    throw new ArgumentException("EndTime must be after StartTime.");
+                endTime = value;
+            }
+        }
+
+        public int? MaxAllowedViolations
+        {
+            get { return maxAllowedViolations; }
+            set
+            {
+                if (value.HasValue && value.Value < 0)
+                    throw new ArgumentException("Max allowed violations cannot be negative.");
+                maxAllowedViolations = value;
+            }
+        }
+
+        public bool IsNotStartedYet => DateTime.UtcNow < StartTime;
+        public bool IsClosed => DateTime.UtcNow > EndTime;
+        public bool IsAvailableNow => DateTime.UtcNow >= StartTime && DateTime.UtcNow <= EndTime;
     }
 }

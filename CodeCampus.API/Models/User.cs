@@ -1,4 +1,5 @@
-﻿using System.Net.Mail;
+﻿using CodeCampus.API.Roles;
+using System.Net.Mail;
 
 namespace CodeCampus.API.Models
 {
@@ -30,7 +31,7 @@ namespace CodeCampus.API.Models
         public int Id
         {
             get { return id; }
-            set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("Id must be greater than 0.");

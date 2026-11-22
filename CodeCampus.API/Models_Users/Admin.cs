@@ -1,4 +1,5 @@
 ﻿using CodeCampus.API.Models;
+using CodeCampus.API.Roles;
 namespace CodeCampus.API.Models_Users
 {
     public class Admin : User

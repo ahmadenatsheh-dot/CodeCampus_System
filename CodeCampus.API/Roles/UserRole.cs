@@ -1,4 +1,4 @@
-﻿namespace CodeCampus.API.Models
+﻿namespace CodeCampus.API.Roles
 {
     public enum UserRole
     {

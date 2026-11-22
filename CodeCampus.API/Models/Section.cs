@@ -25,7 +25,7 @@
         public int Id
         {
             get { return id; }
-            set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("Section ID must be greater than 0.");

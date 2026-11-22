@@ -27,7 +27,7 @@
         public int Id
         {
             get { return id; }
-            set
+            private set
             {
                 if (value <= 0)
                     throw new ArgumentException("Course ID must be greater than 0.");

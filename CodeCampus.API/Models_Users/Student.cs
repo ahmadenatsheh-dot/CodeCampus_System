@@ -1,4 +1,6 @@
-﻿namespace CodeCampus.API.Models
+﻿using CodeCampus.API.Roles;
+
+namespace CodeCampus.API.Models
 {
     public class Student : User
     {
