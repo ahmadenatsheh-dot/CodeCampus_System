@@ -1,5 +1,5 @@
-﻿using CodeCampus.API.Roles; 
-
+﻿using CodeCampus.API.Roles;
+using System.ComponentModel.DataAnnotations.Schema;
 namespace CodeCampus.API.Models
 {
     public abstract class Question
@@ -98,7 +98,10 @@ namespace CodeCampus.API.Models
                 correctAnswer = value?.Trim();
             }
         }
-
-     
+        //العلاقة بين السؤال والامتحان
+        [ForeignKey(nameof(ExamId))]
+        public Exam? Exam { get; private set; }
+        //علاقة السؤال بالاجابة
+        public ICollection<StudentAnswer> StudentAnswers { get; set; }
     }
 }

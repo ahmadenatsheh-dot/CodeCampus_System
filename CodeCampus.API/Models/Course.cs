@@ -82,7 +82,6 @@
             }
         }
 
-        public ICollection<Section> Sections { get; private set; } = new List<Section>();
 
         public void Activate()
         {
@@ -99,5 +98,7 @@
 
             this.isActive = false;
         }
+        //علاقة الكورس بالقسم
+        public ICollection<Section> Sections { get; set; }
     }
 }

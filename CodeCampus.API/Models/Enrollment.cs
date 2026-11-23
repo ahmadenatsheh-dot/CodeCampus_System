@@ -1,4 +1,6 @@
-﻿namespace CodeCampus.API.Models
+﻿using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CodeCampus.API.Models
 {
     public class Enrollment
     {
@@ -90,5 +92,14 @@
 
             this.isActive = true;
         }
+        /*//علاقة التسجيل بالطالب
+        [ForeignKey(nameof(StudentId))]
+        public Student? Student { get; private set; }*/
+        //علاقة التسجيل بالقسم
+        [ForeignKey(nameof(SectionId))]
+        public Section? Section { get; private set; }
+        //علاقة التسجيل بالطالب
+        [ForeignKey(nameof(StudentId))]
+        public Student? Student { get; private set; }
     }
 }

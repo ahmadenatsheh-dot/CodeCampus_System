@@ -1,8 +1,12 @@
-﻿namespace CodeCampus.API.Models
+﻿using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CodeCampus.API.Models
 {
     public class Section
     {
         private int id;
+        private int courseId;
+        private int semesterId;
         private int sectionNumber;
         private int? maxCapacity;
         private string joinCode = string.Empty;
@@ -13,8 +17,10 @@
         {
         }
 
-        public Section(int sectionNumber, int? maxCapacity = null)
+        public Section(int courseId, int semesterId, int sectionNumber, int? maxCapacity = null)
         {
+            this.CourseId = courseId;
+            this.SemesterId = semesterId;
             this.SectionNumber = sectionNumber;
             this.MaxCapacity = maxCapacity;
             this.CreatedAt = DateTime.UtcNow;
@@ -22,6 +28,26 @@
             this.RegenerateJoinCode();
         }
 
+        public int CourseId
+        {
+            get { return courseId; }
+            set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Course ID must be greater than 0.");
+                courseId = value;
+            }
+        }
+        public int SemesterId
+        {
+            get { return semesterId; }
+            set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Semester ID must be greater than 0.");
+                semesterId = value;
+            }
+        }
         public int Id
         {
             get { return id; }
@@ -92,5 +118,15 @@
         {
             return Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper();
         }
+        //علاقة الشعبة بالتسجيل
+        public ICollection<Enrollment> Enrollments { get; set; }
+        //علاقة الشعبة بالكورس
+        [ForeignKey(nameof(CourseId))]
+        public Course? Course { get; private set; }
+        //علاقة الشعبة بالفصل الدراسي
+        [ForeignKey(nameof(SemesterId))]
+        public Semester? Semester { get; private set; }
+        //علاقة الشعبة بالامتحانات
+        public ICollection<Exam> Exams { get; set; }
     }
 }

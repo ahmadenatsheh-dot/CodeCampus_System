@@ -1,4 +1,5 @@
 ﻿using CodeCampus.API.Roles;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace CodeCampus.API.Models
 {
@@ -127,5 +128,11 @@ namespace CodeCampus.API.Models
             this.EarnedMarks = marksAwarded;
             this.IsCorrect = marksAwarded == question.Marks;
         }
+        //علاقة الاجابة بالتسليم
+        [ForeignKey(nameof(ExamAttemptId))]
+        public ExamAttempt? ExamAttempt { get; private set; }
+        //علاقة الاجابة بالسؤال
+        [ForeignKey(nameof(QuestionId))]
+        public Question? Question { get; private set; }
     }
 }

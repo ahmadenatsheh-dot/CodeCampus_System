@@ -1,4 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using CodeCampus.API.Models;
+using CodeCampus.API.Models_Users;
+using CodeCampus.API.QuestionModels;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Internal;
 //using webapi_new.Models;
 namespace webapi_new
 {
@@ -7,7 +11,88 @@ namespace webapi_new
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
+        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        {
+            string connectionString = "server = localhost; database = codecampus; user = root; password = ;";
+            optionsBuilder.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 2, 12)));
+        }
 
+        protected override void OnModelCreating(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<ExamAttempt>()
+               .HasOne(e => e.Exam)
+               .WithMany(e => e.Attempts)
+               .HasForeignKey(e => e.ExamId)
+               .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Question>()
+                .HasOne(q => q.Exam)
+                .WithMany(e => e.Questions)
+                .HasForeignKey(q => q.ExamId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<StudentAnswer>()
+                .HasOne(ea => ea.ExamAttempt)
+                .WithMany(sa => sa.StudentAnswers)
+                .HasForeignKey(sa => sa.ExamAttemptId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<StudentAnswer>()
+                .HasOne(sa => sa.Question)
+                .WithMany(q => q.StudentAnswers)
+                .HasForeignKey(sa => sa.QuestionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ExamAttempt>()
+                .HasOne(ea => ea.Student)
+                .WithMany(s => s.ExamAttempts)
+                .HasForeignKey(ea => ea.StudentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Enrollment>()
+                .HasOne(e => e.Section)
+                .WithMany(s => s.Enrollments)
+                .HasForeignKey(e => e.SectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Section>()
+                .HasOne(s => s.Course)
+                .WithMany(c => c.Sections)
+                .HasForeignKey(s => s.CourseId)
+                .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Enrollment>()
+                .HasOne(e => e.Student)
+                .WithMany(s => s.Enrollments)
+                .HasForeignKey(e => e.StudentId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Exam>()
+                .HasOne(e => e.Section)
+                .WithMany(s => s.Exams)
+                .HasForeignKey(e => e.SectionId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<Section>()
+                .HasOne(s => s.Semester)
+                .WithMany(s => s.Sections)
+                .HasForeignKey(s => s.SemesterId)
+                .OnDelete(DeleteBehavior.Restrict);
+        }
+
+        public DbSet<Exam> Exams { get; set; }
+        public DbSet<Student> Students { get; set; }
+        public DbSet<ExamAttempt> ExamAttempts { get; set; }
+        public DbSet<Question> Questions { get; set; }
+        public DbSet<StudentAnswer> StudentAnswers { get; set; }
+        public DbSet<User> Users { get; set; }
+        public DbSet<Admin> Admins { get; set; }
+        public DbSet<Section> Sections { get; set; }
+        public DbSet<Course> Courses { get; set; }
+        public DbSet<Enrollment> Enrollments { get; set; }
+        public DbSet<True_FalseQuestion> True_FalseQuestions { get; set; }
+        public DbSet<MultipleChoiceQuestion> MultipleChoiceQuestions { get; set; }
+        public DbSet<CodingQuestion> CodingQuestions { get; set; }
+        public DbSet<Semester> Semesters { get; set; }
 
     }
 }

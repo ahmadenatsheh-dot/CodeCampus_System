@@ -129,5 +129,7 @@ namespace CodeCampus.API.Models
         {
             this.isActive = false;
         }
+        //علاقة الفصل الدراسي بالشعبة
+        public ICollection<Section> Sections { get; set; } = new List<Section>();
     }
 }

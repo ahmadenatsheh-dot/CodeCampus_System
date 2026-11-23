@@ -188,5 +188,12 @@ namespace CodeCampus.API.Models
                 this.Submit(this.TotalScore ?? 0);
             }
         }
+        [ForeignKey(nameof(ExamId))]
+        public Exam? Exam { get; private set; }
+        //علاقة  الاجابات بالتسليم 
+        public ICollection<StudentAnswer> StudentAnswers { get; set; }
+        //علاقة التسليم بالطالب
+        [ForeignKey(nameof(StudentId))]
+        public Student? Student { get; private set; }
     }
 }

@@ -7,6 +7,7 @@ namespace CodeCampus.API.Models
     public class Exam
     {
         private int id;
+        private int sectionId;
         private string title = string.Empty;
         private int durationInMinutes;
         private DateTime startTime;
@@ -20,6 +21,7 @@ namespace CodeCampus.API.Models
         }
 
         public Exam(
+            int sectionId,
             string title,
             int durationInMinutes,
             DateTime startTime,
@@ -27,6 +29,7 @@ namespace CodeCampus.API.Models
             int maxAttempts = 1,
             int? maxAllowedViolations = null)
         {
+            this.SectionId = sectionId;
             this.Status = ExamStatus.Draft;
 
             this.SetTitle(title);
@@ -36,7 +39,16 @@ namespace CodeCampus.API.Models
             this.SetSchedule(startTime, endTime);
         }
 
-
+        public int SectionId
+        {
+            get { return sectionId; }
+            private set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Section ID must be greater than 0.");
+                sectionId = value;
+            }
+        }
         public int Id
         {
             get { return id; }
@@ -258,5 +270,13 @@ namespace CodeCampus.API.Models
             DateTime.UtcNow >= StartTime &&
             (!EndTime.HasValue ||
              DateTime.UtcNow <= EndTime.Value);
+        //علاقة الامتحان بعدد المحاولات
+        public ICollection<ExamAttempt> Attempts { get; set; }
+        //علاقة الامتحان بالاسئلة
+        public ICollection<Question> Questions { get; set; }
+        //علاقة الامتحان بالشعبة
+        [ForeignKey(nameof(SectionId))]
+        public Section? Section { get; private set; }
     }
+
 }

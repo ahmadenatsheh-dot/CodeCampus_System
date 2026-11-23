@@ -27,5 +27,9 @@ namespace CodeCampus.API.Models
                 studentNumber = value.Trim();
             }
         }
+        //علاقة الطالب بمحاولات الامتحان
+        public ICollection<ExamAttempt> ExamAttempts { get; set; }
+        //علاقة الطالب بالتسجيل
+        public ICollection<Enrollment> Enrollments { get; set; }
     }
 }

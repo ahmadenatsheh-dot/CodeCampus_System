@@ -8,18 +8,18 @@ namespace CodeCampus.API.QuestionModels
         private string programmingLanguage = string.Empty;
         private string? starterCode;
 
-        public CodingQuestion() : base()
+        private CodingQuestion()
         {
-            this.QuestionType = QuestionType.Coding;
         }
 
         public CodingQuestion(
+            int examId,
             string questionText,
             double marks,
             string programmingLanguage,
             string correctAnswer,
             string? starterCode = null)
-            : base(questionText, QuestionType.Coding, marks, null, correctAnswer)
+            : base(examId, questionText, QuestionType.Coding, marks, null, correctAnswer)
         {
             this.ProgrammingLanguage = programmingLanguage;
             this.StarterCode = starterCode;
