@@ -1,8 +1,13 @@
-﻿namespace CodeCampus.API.Models
+﻿using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CodeCampus.API.Models
 {
     public class ExamAttempt
     {
         private int id;
+        private int studentId;
+        private int examId;
+        private int attemptNumber;
         private DateTime startedAt;
         private DateTime expiresAt;
         private DateTime? submittedAt;
@@ -15,23 +20,31 @@
         {
         }
 
-        public ExamAttempt(Exam exam)
+        public ExamAttempt(Exam exam, int studentId, int attemptNumber = 1)
         {
-            if (exam == null)
-                throw new ArgumentNullException(nameof(exam));
+            ArgumentNullException.ThrowIfNull(exam);
+
+            if (studentId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(studentId), "Student ID must be greater than 0.");
+
+            if (attemptNumber <= 0 || attemptNumber > exam.MaxAttempts)
+                throw new InvalidOperationException($"Attempt number must be between 1 and {exam.MaxAttempts}.");
+
+            if (!exam.CanStartNewAttempt)
+                throw new InvalidOperationException("Exam is not currently available for a new attempt.");
 
             DateTime now = DateTime.UtcNow;
 
-            if (now < exam.StartTime)
-                throw new InvalidOperationException("Exam has not started yet.");
-
-            if (now > exam.EndTime)
-                throw new InvalidOperationException("Exam window has already closed.");
-
+            this.ExamId = exam.Id;
+            this.StudentId = studentId;
+            this.AttemptNumber = attemptNumber;
             this.StartedAt = now;
-            DateTime calculatedExpiry = now.AddMinutes(exam.DurationInMinutes);
 
-            this.ExpiresAt = calculatedExpiry < exam.EndTime ? calculatedExpiry : exam.EndTime;
+            DateTime calculatedExpiry = now.AddMinutes(exam.DurationInMinutes);
+            this.ExpiresAt = exam.EndTime.HasValue && exam.EndTime.Value < calculatedExpiry
+                ? exam.EndTime.Value
+                : calculatedExpiry;
+
             this.IsSubmitted = false;
             this.ViolationCount = 0;
             this.MaxAllowedViolations = exam.MaxAllowedViolations;
@@ -40,18 +53,31 @@
         public int Id
         {
             get { return id; }
-            private set
-            {
-                if (value <= 0)
-                    throw new ArgumentException("ExamAttempt ID must be greater than 0.");
-                id = value;
-            }
+            private set { id = value; }
+        }
+
+        public int StudentId
+        {
+            get { return studentId; }
+            private set { studentId = value; }
+        }
+
+        public int ExamId
+        {
+            get { return examId; }
+            private set { examId = value; }
+        }
+
+        public int AttemptNumber
+        {
+            get { return attemptNumber; }
+            private set { attemptNumber = value; }
         }
 
         public DateTime StartedAt
         {
             get { return startedAt; }
-            set
+            private set
             {
                 if (value == default)
                     throw new ArgumentException("StartedAt cannot be the default value.");
@@ -62,7 +88,7 @@
         public DateTime ExpiresAt
         {
             get { return expiresAt; }
-            set
+            private set
             {
                 if (value == default)
                     throw new ArgumentException("ExpiresAt cannot be the default value.");
@@ -75,10 +101,10 @@
         public DateTime? SubmittedAt
         {
             get { return submittedAt; }
-            set
+            private set
             {
-                if (value != null && value <= startedAt)
-                    throw new ArgumentException("SubmittedAt must be after StartedAt.");
+                if (value.HasValue && value.Value < startedAt)
+                    throw new ArgumentException("SubmittedAt cannot be before StartedAt.");
                 submittedAt = value;
             }
         }
@@ -86,7 +112,7 @@
         public double? TotalScore
         {
             get { return totalScore; }
-            set
+            private set
             {
                 if (value.HasValue && value.Value < 0)
                     throw new ArgumentException("Total score cannot be negative.");
@@ -117,7 +143,13 @@
             }
         }
 
+       
+
+        [NotMapped]
         public bool IsTimeExpired => DateTime.UtcNow > expiresAt;
+
+        [NotMapped]
+        public bool IsClosed => IsSubmitted || IsTimeExpired;
 
         public void Submit(double finalScore)
         {
@@ -131,11 +163,10 @@
 
         public void RecalculateTotalScore(IEnumerable<StudentAnswer> answers)
         {
-            if (!this.IsSubmitted)
-                throw new InvalidOperationException("Cannot calculate final score before exam submission.");
+            if (!this.IsClosed)
+                throw new InvalidOperationException("Cannot calculate final score while the attempt is still active.");
 
-            if (answers == null)
-                throw new ArgumentNullException(nameof(answers));
+            ArgumentNullException.ThrowIfNull(answers);
 
             this.TotalScore = answers.Sum(a => a.EarnedMarks ?? 0);
         }
@@ -147,7 +178,7 @@
 
         public void RegisterViolation()
         {
-            if (this.IsSubmitted)
+            if (this.IsClosed)
                 return;
 
             this.ViolationCount++;

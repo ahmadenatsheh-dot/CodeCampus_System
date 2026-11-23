@@ -1,22 +1,67 @@
-﻿namespace CodeCampus.API.Models
+﻿using CodeCampus.API.Roles;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CodeCampus.API.Models
 {
     public class Semester
     {
         private int id;
-        private string semesterName = string.Empty;
+        private SemesterType type;
         private DateTime startDate;
         private DateTime endDate;
         private bool isActive;
 
+      
         private Semester()
         {
         }
 
-        public Semester(string semesterName, DateTime startDate, DateTime endDate, bool isActive = true)
+        private Semester(SemesterType type, DateTime startDate, DateTime endDate)
         {
-            this.SemesterName = semesterName;
-            this.SetDates(startDate, endDate);
-            this.IsActive = isActive;
+            this.Type = type;
+            this.startDate = startDate;
+            this.endDate = endDate;
+            this.isActive = true;
+        }
+
+        // الدالة المسؤولة عن إنشاء الفصل الحالي تلقائياً بناءً على تاريخ اليوم بدون أي مدخلات
+        public static Semester CreateCurrent()
+        {
+            DateTime now = DateTime.UtcNow;
+            int year = now.Year;
+            int month = now.Month;
+
+            if (month >= 9)
+            {
+                return new Semester(
+                    SemesterType.First,
+                    new DateTime(year, 9, 1, 0, 0, 0, DateTimeKind.Utc),
+                    new DateTime(year + 1, 1, 31, 23, 59, 59, DateTimeKind.Utc)
+                );
+            }
+            if (month == 1)
+            {
+                return new Semester(
+                    SemesterType.First,
+                    new DateTime(year - 1, 9, 1, 0, 0, 0, DateTimeKind.Utc),
+                    new DateTime(year, 1, 31, 23, 59, 59, DateTimeKind.Utc)
+                );
+            }
+
+            if (month >= 2 && month <= 6)
+            {
+                return new Semester(
+                    SemesterType.Second,
+                    new DateTime(year, 2, 1, 0, 0, 0, DateTimeKind.Utc),
+                    new DateTime(year, 6, 30, 23, 59, 59, DateTimeKind.Utc)
+                );
+            }
+
+            return new Semester(
+                SemesterType.Summer,
+                new DateTime(year, 7, 1, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(year, 8, 31, 23, 59, 59, DateTimeKind.Utc)
+            );
         }
 
         public int Id
@@ -30,26 +75,27 @@
             }
         }
 
-        public string SemesterName
+        public SemesterType Type
         {
-            get { return semesterName; }
-            set
+            get { return type; }
+            private set
             {
-                if (string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Semester name cannot be empty.");
-                semesterName = value.Trim();
+                if (!Enum.IsDefined(typeof(SemesterType), value))
+                    throw new ArgumentException("Invalid semester type.");
+                type = value;
             }
         }
+
+        [NotMapped]
+        public string DisplayName => $"{Type} {StartDate.Year}";
 
         public DateTime StartDate
         {
             get { return startDate; }
-            set
+            private set
             {
                 if (value == default)
                     throw new ArgumentException("Start date cannot be the default value.");
-                if (endDate != default && value >= endDate)
-                    throw new ArgumentException("Start date must be before the end date.");
                 startDate = value;
             }
         }
@@ -57,12 +103,10 @@
         public DateTime EndDate
         {
             get { return endDate; }
-            set
+            private set
             {
                 if (value == default)
                     throw new ArgumentException("End date cannot be the default value.");
-                if (startDate != default && value <= startDate)
-                    throw new ArgumentException("End date must be after the start date.");
                 endDate = value;
             }
         }
@@ -70,20 +114,20 @@
         public bool IsActive
         {
             get { return isActive; }
-            set { isActive = value; }
+            private set { isActive = value; }
         }
 
-        public void SetDates(DateTime newStartDate, DateTime newEndDate)
-        {
-            if (newStartDate == default)
-                throw new ArgumentException("Start date cannot be the default value.");
-            if (newEndDate == default)
-                throw new ArgumentException("End date cannot be the default value.");
-            if (newEndDate <= newStartDate)
-                throw new ArgumentException("End date must be after the start date.");
+        [NotMapped]
+        public bool IsCurrentlyOpen => IsActive && DateTime.UtcNow >= StartDate && DateTime.UtcNow <= EndDate;
 
-            this.startDate = newStartDate;
-            this.endDate = newEndDate;
+        public void Activate()
+        {
+            this.isActive = true;
+        }
+
+        public void Deactivate()
+        {
+            this.isActive = false;
         }
     }
 }

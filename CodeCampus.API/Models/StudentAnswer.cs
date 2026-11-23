@@ -5,6 +5,8 @@ namespace CodeCampus.API.Models
     public class StudentAnswer
     {
         private int id;
+        private int examAttemptId;
+        private int questionId;
         private string? selectedAnswer;
         private bool? isCorrect;
         private double? earnedMarks;
@@ -13,8 +15,10 @@ namespace CodeCampus.API.Models
         {
         }
 
-        public StudentAnswer(string? selectedAnswer = null)
+        public StudentAnswer(int examAttemptId, int questionId, string? selectedAnswer = null)
         {
+            this.ExamAttemptId = examAttemptId;
+            this.QuestionId = questionId;
             this.SelectedAnswer = selectedAnswer;
         }
 
@@ -29,15 +33,32 @@ namespace CodeCampus.API.Models
             }
         }
 
+        public int ExamAttemptId
+        {
+            get { return examAttemptId; }
+            private set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "ExamAttempt ID must be greater than 0.");
+                examAttemptId = value;
+            }
+        }
+
+        public int QuestionId
+        {
+            get { return questionId; }
+            private set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Question ID must be greater than 0.");
+                questionId = value;
+            }
+        }
+
         public string? SelectedAnswer
         {
             get { return selectedAnswer; }
-            private set
-            {
-                selectedAnswer = string.IsNullOrWhiteSpace(value) ? null : value;
-                this.IsCorrect = null;
-                this.EarnedMarks = null;
-            }
+            private set { selectedAnswer = string.IsNullOrWhiteSpace(value) ? null : value; }
         }
 
         public bool? IsCorrect
@@ -52,21 +73,22 @@ namespace CodeCampus.API.Models
             private set { earnedMarks = value; }
         }
 
+
         public void UpdateAnswer(string? newAnswer, ExamAttempt attempt)
         {
-            if (attempt == null)
-                throw new ArgumentNullException(nameof(attempt));
+            ArgumentNullException.ThrowIfNull(attempt);
 
-            if (attempt.IsSubmitted || attempt.IsTimeExpired)
+            if (attempt.IsClosed)
                 throw new InvalidOperationException("Cannot modify answer after submission or time expiration.");
 
             this.SelectedAnswer = newAnswer;
+            this.IsCorrect = null;
+            this.EarnedMarks = null;
         }
 
         public void AutoGrade(Question question)
         {
-            if (question == null)
-                throw new ArgumentNullException(nameof(question));
+            ArgumentNullException.ThrowIfNull(question);
 
             if (string.IsNullOrWhiteSpace(this.SelectedAnswer))
             {
@@ -82,6 +104,9 @@ namespace CodeCampus.API.Models
                 return;
             }
 
+            if (string.IsNullOrWhiteSpace(question.CorrectAnswer))
+                throw new InvalidOperationException("Non-coding question must have a defined correct answer for auto-grading.");
+
             bool matched = this.SelectedAnswer.Trim()
                 .Equals(question.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -89,13 +114,18 @@ namespace CodeCampus.API.Models
             this.EarnedMarks = matched ? question.Marks : 0;
         }
 
-        public void GradeCodingByAdmin(double marksAwarded, double maxQuestionMarks)
+        public void GradeCodingByAdmin(double marksAwarded, Question question)
         {
-            if (marksAwarded < 0 || marksAwarded > maxQuestionMarks)
-                throw new ArgumentException($"Marks must be between 0 and {maxQuestionMarks}.");
+            ArgumentNullException.ThrowIfNull(question);
+
+            if (question.QuestionType != QuestionType.Coding)
+                throw new InvalidOperationException("Manual grading is only applicable to coding questions.");
+
+            if (marksAwarded < 0 || marksAwarded > question.Marks)
+                throw new ArgumentOutOfRangeException(nameof(marksAwarded), $"Marks must be between 0 and {question.Marks}.");
 
             this.EarnedMarks = marksAwarded;
-            this.IsCorrect = marksAwarded == maxQuestionMarks;
+            this.IsCorrect = marksAwarded == question.Marks;
         }
     }
 }

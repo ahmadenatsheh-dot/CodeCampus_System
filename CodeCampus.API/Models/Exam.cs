@@ -1,4 +1,8 @@
-﻿namespace CodeCampus.API.Models
+﻿
+using CodeCampus.API.Enums;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace CodeCampus.API.Models
 {
     public class Exam
     {
@@ -6,106 +10,253 @@
         private string title = string.Empty;
         private int durationInMinutes;
         private DateTime startTime;
-        private DateTime endTime;
+        private DateTime? endTime;
+        private int maxAttempts;
         private int? maxAllowedViolations;
+        private ExamStatus status;
 
         private Exam()
         {
         }
 
-        public Exam(string title, int durationInMinutes, DateTime startTime, DateTime endTime, int? maxAllowedViolations = null)
+        public Exam(
+            string title,
+            int durationInMinutes,
+            DateTime startTime,
+            DateTime? endTime = null,
+            int maxAttempts = 1,
+            int? maxAllowedViolations = null)
         {
-            this.Title = title;
-            this.DurationInMinutes = durationInMinutes;
+            this.Status = ExamStatus.Draft;
+
+            this.SetTitle(title);
+            this.SetDuration(durationInMinutes);
+            this.SetMaxAttempts(maxAttempts);
+            this.SetMaxAllowedViolations(maxAllowedViolations);
             this.SetSchedule(startTime, endTime);
-            this.MaxAllowedViolations = maxAllowedViolations;
         }
+
 
         public int Id
         {
             get { return id; }
-            private set
-            {
-                if (value <= 0)
-                    throw new ArgumentException("Exam ID must be greater than 0.");
-                id = value;
-            }
+            private set { id = value; }
         }
 
         public string Title
         {
             get { return title; }
-            set
-            {
-                if (string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Exam title cannot be empty.");
-                title = value.Trim();
-            }
+            private set { title = value; }
         }
 
         public int DurationInMinutes
         {
             get { return durationInMinutes; }
-            set
-            {
-                if (value <= 0)
-                    throw new ArgumentException("Duration must be greater than 0 minutes.");
-                durationInMinutes = value;
-            }
+            private set { durationInMinutes = value; }
         }
 
         public DateTime StartTime
         {
             get { return startTime; }
-            set
-            {
-                if (value == default)
-                    throw new ArgumentException("StartTime cannot be the default value.");
-                if (endTime != default && value >= endTime)
-                    throw new ArgumentException("StartTime must be before EndTime.");
-                startTime = value;
-            }
+            private set { startTime = value; }
         }
 
-        public DateTime EndTime
+        public DateTime? EndTime
         {
             get { return endTime; }
-            set
-            {
-                if (value == default)
-                    throw new ArgumentException("EndTime cannot be the default value.");
-                if (startTime != default && value <= startTime)
-                    throw new ArgumentException("EndTime must be after StartTime.");
-                endTime = value;
-            }
+            private set { endTime = value; }
+        }
+
+        public int MaxAttempts
+        {
+            get { return maxAttempts; }
+            private set { maxAttempts = value; }
         }
 
         public int? MaxAllowedViolations
         {
             get { return maxAllowedViolations; }
-            set
-            {
-                if (value.HasValue && value.Value < 0)
-                    throw new ArgumentException("Max allowed violations cannot be negative.");
-                maxAllowedViolations = value;
-            }
+            private set { maxAllowedViolations = value; }
         }
 
-        public void SetSchedule(DateTime newStartTime, DateTime newEndTime)
+        public ExamStatus Status
         {
-            if (newStartTime == default)
-                throw new ArgumentException("StartTime cannot be the default value.");
-            if (newEndTime == default)
-                throw new ArgumentException("EndTime cannot be the default value.");
-            if (newEndTime <= newStartTime)
-                throw new ArgumentException("EndTime must be after StartTime.");
-
-            this.startTime = newStartTime;
-            this.endTime = newEndTime;
+            get { return status; }
+            private set { status = value; }
         }
 
-        public bool IsNotStartedYet => DateTime.UtcNow < StartTime;
-        public bool IsClosed => DateTime.UtcNow > EndTime;
-        public bool IsAvailableNow => DateTime.UtcNow >= StartTime && DateTime.UtcNow <= EndTime;
+        
+
+        private void EnsureDraft()
+        {
+            if (Status != ExamStatus.Draft)
+                throw new InvalidOperationException(
+                    "Only draft exams can be modified.");
+        }
+
+        private static void ValidateUtc(DateTime date)
+        {
+            if (date == default)
+                throw new ArgumentException(
+                    "Date cannot be the default value.");
+
+            if (date.Kind != DateTimeKind.Utc)
+                throw new ArgumentException(
+                    "Date must be in UTC format.");
+        }
+
+
+        public void SetTitle(string newTitle)
+        {
+            EnsureDraft();
+
+            if (string.IsNullOrWhiteSpace(newTitle))
+                throw new ArgumentException(
+                    "Exam title cannot be empty.");
+
+            this.Title = newTitle.Trim();
+        }
+
+        public void SetDuration(int newDuration)
+        {
+            EnsureDraft();
+
+            if (newDuration <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(newDuration),
+                    "Duration must be greater than 0 minutes.");
+
+            if (EndTime.HasValue &&
+                (EndTime.Value - StartTime).TotalMinutes < newDuration)
+            {
+                throw new ArgumentException(
+                    "Duration cannot exceed the scheduled exam window.");
+            }
+
+            this.DurationInMinutes = newDuration;
+        }
+
+        public void SetMaxAttempts(int newMaxAttempts)
+        {
+            EnsureDraft();
+
+            if (newMaxAttempts <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(newMaxAttempts),
+                    "Max attempts must be at least 1.");
+
+            this.MaxAttempts = newMaxAttempts;
+        }
+
+        public void SetMaxAllowedViolations(int? newMaxViolations)
+        {
+            EnsureDraft();
+
+            if (newMaxViolations.HasValue &&
+                newMaxViolations.Value < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(newMaxViolations),
+                    "Max allowed violations cannot be negative.");
+            }
+
+            this.MaxAllowedViolations = newMaxViolations;
+        }
+
+        public void SetSchedule(
+            DateTime newStartTime,
+            DateTime? newEndTime)
+        {
+            EnsureDraft();
+
+            ValidateUtc(newStartTime);
+
+            if (newEndTime.HasValue)
+            {
+                ValidateUtc(newEndTime.Value);
+
+                if (newEndTime.Value <= newStartTime)
+                    throw new ArgumentException(
+                        "EndTime must be after StartTime.");
+
+                if ((newEndTime.Value - newStartTime).TotalMinutes
+                    < DurationInMinutes)
+                {
+                    throw new ArgumentException(
+                        "Scheduled time window cannot be less than exam duration.");
+                }
+            }
+
+            this.StartTime = newStartTime;
+            this.EndTime = newEndTime;
+        }
+
+
+        public void Publish()
+        {
+            if (Status != ExamStatus.Draft)
+                throw new InvalidOperationException(
+                    "Only draft exams can be published.");
+
+            if (string.IsNullOrWhiteSpace(Title))
+                throw new InvalidOperationException(
+                    "Exam title is required.");
+
+            if (DurationInMinutes <= 0)
+                throw new InvalidOperationException(
+                    "Exam duration must be valid.");
+
+            if (StartTime == default)
+                throw new InvalidOperationException(
+                    "Exam start time is required.");
+
+            if (EndTime.HasValue &&
+                DateTime.UtcNow > EndTime.Value)
+            {
+                throw new InvalidOperationException(
+                    "Cannot publish an expired exam.");
+            }
+
+            Status = ExamStatus.Published;
+        }
+
+        public void Close()
+        {
+            if (Status == ExamStatus.Closed)
+                return;
+
+            if (Status != ExamStatus.Published)
+                throw new InvalidOperationException(
+                    "Only published exams can be closed.");
+
+            Status = ExamStatus.Closed;
+        }
+
+
+        [NotMapped]
+        public bool IsVisibleToStudents =>
+            Status == ExamStatus.Published ||
+            Status == ExamStatus.Closed;
+
+        [NotMapped]
+        public bool IsClosed =>
+            Status == ExamStatus.Closed;
+
+        [NotMapped]
+        public bool IsUpcoming =>
+            Status == ExamStatus.Published &&
+            DateTime.UtcNow < StartTime;
+
+        [NotMapped]
+        public bool IsExpired =>
+            EndTime.HasValue &&
+            DateTime.UtcNow > EndTime.Value;
+
+        [NotMapped]
+        public bool CanStartNewAttempt =>
+            Status == ExamStatus.Published &&
+            DateTime.UtcNow >= StartTime &&
+            (!EndTime.HasValue ||
+             DateTime.UtcNow <= EndTime.Value);
     }
 }

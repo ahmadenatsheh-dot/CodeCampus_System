@@ -1,38 +1,54 @@
-﻿using CodeCampus.API.Roles;
-using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
+﻿using CodeCampus.API.Roles; 
 
 namespace CodeCampus.API.Models
 {
     public abstract class Question
     {
         private int id;
+        private int examId;
         private string questionText = string.Empty;
         private QuestionType questionType;
         private double marks;
-        private string? optionJson = null;
-        private string correctAnswer = string.Empty;
+        private string? optionJson;
+        private string? correctAnswer;
+
         protected Question()
         {
-            this.QuestionType = QuestionType.MultipleChoice;
         }
-        protected Question(string questionText, QuestionType questionType, double marks, string? optionJson, string correctAnswer)
+
+        protected Question(
+            int examId,
+            string questionText,
+            QuestionType questionType,
+            double marks,
+            string? optionJson = null,
+            string? correctAnswer = null)
         {
+            this.ExamId = examId;
             this.QuestionText = questionText;
             this.QuestionType = questionType;
             this.Marks = marks;
             this.OptionJson = optionJson;
             this.CorrectAnswer = correctAnswer;
         }
+
         public int Id
         {
             get { return id; }
-           private set
+            private set { id = value; }
+        }
+
+        public int ExamId
+        {
+            get { return examId; }
+            private set
             {
                 if (value <= 0)
-                    throw new ArgumentException("Question ID must be greater than 0.");
-                id = value;
+                    throw new ArgumentOutOfRangeException(nameof(value), "Exam ID must be greater than 0.");
+                examId = value;
             }
         }
+
         public string QuestionText
         {
             get { return questionText; }
@@ -43,41 +59,46 @@ namespace CodeCampus.API.Models
                 questionText = value.Trim();
             }
         }
+
         public QuestionType QuestionType
         {
             get { return questionType; }
             protected set { questionType = value; }
         }
+
         public double Marks
         {
             get { return marks; }
             set
             {
-                if (value < 0)
-                    throw new ArgumentException("Marks cannot be negative.");
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Marks must be greater than 0.");
                 marks = value;
             }
         }
+
         public string? OptionJson
         {
             get { return optionJson; }
-            set 
-            { 
-                if(value != null && string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Option JSON cannot be empty if provided.");
-                optionJson = value?.Trim(); 
+            set
+            {
+                if (value != null && string.IsNullOrWhiteSpace(value))
+                    throw new ArgumentException("Option JSON cannot be whitespace if provided.");
+                optionJson = value?.Trim();
             }
         }
-        public string CorrectAnswer
+
+        public string? CorrectAnswer
         {
             get { return correctAnswer; }
             set
             {
-                if (string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Correct answer cannot be empty.");
-                correctAnswer = value.Trim();
+                if (value != null && string.IsNullOrWhiteSpace(value))
+                    throw new ArgumentException("Correct answer cannot be whitespace if provided.");
+                correctAnswer = value?.Trim();
             }
         }
-       
+
+     
     }
 }

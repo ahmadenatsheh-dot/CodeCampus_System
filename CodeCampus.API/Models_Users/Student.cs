@@ -6,13 +6,13 @@ namespace CodeCampus.API.Models
     {
         private string studentNumber = string.Empty;
 
-        public Student() : base()
+        private Student() : base()
         {
             this.Role = UserRole.Student;
         }
 
-        public Student(string fullName, string email, string studentNumber, DateTime createdAt, bool isActive = true)
-            : base(fullName, email, createdAt, isActive, UserRole.Student)
+        public Student(string fullName, string email, string studentNumber)
+            : base(fullName, email, UserRole.Student)
         {
             this.StudentNumber = studentNumber;
         }
@@ -24,7 +24,7 @@ namespace CodeCampus.API.Models
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Student number cannot be empty.");
-                studentNumber = value.Trim().ToUpper();
+                studentNumber = value.Trim();
             }
         }
     }

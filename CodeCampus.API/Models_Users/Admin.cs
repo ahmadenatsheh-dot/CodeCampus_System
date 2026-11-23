@@ -4,12 +4,12 @@ namespace CodeCampus.API.Models_Users
 {
     public class Admin : User
     {
-        public Admin() : base()
+        private Admin() : base()
         {
             this.Role = UserRole.Admin;
         }
-        public Admin(string fullName, string email, DateTime createdAt, bool isActive = true)
-             : base(fullName, email, createdAt, isActive, UserRole.Admin)
+        public Admin(string fullName, string email)
+             : base(fullName, email, UserRole.Admin)
         {
         }
     }

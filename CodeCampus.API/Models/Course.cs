@@ -9,19 +9,17 @@
         private bool isActive;
         private DateTime createdAt;
 
-        public Course()
+        private Course()
         {
-            this.CreatedAt = DateTime.UtcNow;
-            this.IsActive = true;
         }
 
-        public Course(string courseName, string courseCode, string? courseDescription = null, bool isActive = true)
+        public Course(string courseName, string courseCode, string? courseDescription = null)
         {
             this.CourseName = courseName;
             this.CourseCode = courseCode;
             this.CourseDescription = courseDescription;
             this.CreatedAt = DateTime.UtcNow;
-            this.IsActive = isActive;
+            this.isActive = true;
         }
 
         public int Id
@@ -66,18 +64,40 @@
         public bool IsActive
         {
             get { return isActive; }
-            set { isActive = value; }
+            private set { isActive = value; }
         }
 
         public DateTime CreatedAt
         {
             get { return createdAt; }
-            set
+            private set
             {
+                if (value == default)
+                    throw new ArgumentException("CreatedAt cannot be the default value.");
+                if (value.Kind != DateTimeKind.Utc)
+                    throw new ArgumentException("CreatedAt must be in UTC format.");
                 if (value > DateTime.UtcNow.AddMinutes(1))
                     throw new ArgumentException("CreatedAt cannot be in the future.");
                 createdAt = value;
             }
+        }
+
+        public ICollection<Section> Sections { get; private set; } = new List<Section>();
+
+        public void Activate()
+        {
+            if (IsActive)
+                return;
+
+            this.isActive = true;
+        }
+
+        public void Deactivate()
+        {
+            if (!IsActive)
+                return;
+
+            this.isActive = false;
         }
     }
 }

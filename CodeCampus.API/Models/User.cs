@@ -1,4 +1,6 @@
 ﻿using CodeCampus.API.Roles;
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using System.Net.Mail;
 
 namespace CodeCampus.API.Models
@@ -14,20 +16,22 @@ namespace CodeCampus.API.Models
 
         protected User()
         {
-            this.CreatedAt = DateTime.UtcNow;
-            this.IsActive = true;
-            this.Role = UserRole.Student;
+            
         }
 
-        protected User(string fullName, string email, DateTime createdAt, bool isActive, UserRole role)
+        protected User(string fullName, string email, UserRole role)
         {
             this.FullName = fullName;
             this.Email = email;
-            this.CreatedAt = createdAt;
-            this.IsActive = isActive;
+            this.CreatedAt = DateTime.UtcNow;
+            this.IsActive = false;
             this.Role = role;
         }
 
+        public void Activate()
+        {
+            this.IsActive = true;
+        }
         public int Id
         {
             get { return id; }
@@ -46,10 +50,12 @@ namespace CodeCampus.API.Models
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Full name cannot be empty.");
-                fullName = value.Trim();
+               string cleanName = value.Trim().ToLower();
+                fullName = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(cleanName);
+
             }
         }
-
+        [EmailAddress]
         public string Email
         {
             get { return email; }
@@ -70,7 +76,7 @@ namespace CodeCampus.API.Models
         public DateTime CreatedAt
         {
             get { return createdAt; }
-            set
+            private set
             {
                 if (value > DateTime.UtcNow.AddMinutes(1))
                     throw new ArgumentException("CreatedAt cannot be in the future.");
@@ -81,7 +87,7 @@ namespace CodeCampus.API.Models
         public bool IsActive
         {
             get { return isActive; }
-            set { isActive = value; }
+            private set { isActive = value; }
         }
 
         public UserRole Role
