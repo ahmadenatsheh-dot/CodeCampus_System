@@ -12,9 +12,7 @@ namespace CodeCampus.API.Models
         private bool isActive;
 
       
-        private Semester()
-        {
-        }
+        
 
         private Semester(SemesterType type, DateTime startDate, DateTime endDate)
         {

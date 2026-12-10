@@ -225,6 +225,9 @@ namespace CodeCampus.API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("InstructorId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
@@ -244,6 +247,8 @@ namespace CodeCampus.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CourseId");
+
+                    b.HasIndex("InstructorId");
 
                     b.HasIndex("SemesterId");
 
@@ -320,8 +325,8 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("Discriminator")
                         .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("varchar(8)");
+                        .HasMaxLength(13)
+                        .HasColumnType("varchar(13)");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -392,6 +397,13 @@ namespace CodeCampus.API.Migrations
                     b.HasDiscriminator().HasValue("Admin");
                 });
 
+            modelBuilder.Entity("CodeCampus.API.Models_Users.Instructor", b =>
+                {
+                    b.HasBaseType("CodeCampus.API.Models.User");
+
+                    b.HasDiscriminator().HasValue("Instructor");
+                });
+
             modelBuilder.Entity("CodeCampus.API.Models.Enrollment", b =>
                 {
                     b.HasOne("CodeCampus.API.Models.Section", "Section")
@@ -460,6 +472,12 @@ namespace CodeCampus.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CodeCampus.API.Models_Users.Instructor", "Instructor")
+                        .WithMany("Sections")
+                        .HasForeignKey("InstructorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("CodeCampus.API.Models.Semester", "Semester")
                         .WithMany("Sections")
                         .HasForeignKey("SemesterId")
@@ -467,6 +485,8 @@ namespace CodeCampus.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Course");
+
+                    b.Navigation("Instructor");
 
                     b.Navigation("Semester");
                 });
@@ -529,6 +549,11 @@ namespace CodeCampus.API.Migrations
                     b.Navigation("Enrollments");
 
                     b.Navigation("ExamAttempts");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models_Users.Instructor", b =>
+                {
+                    b.Navigation("Sections");
                 });
 #pragma warning restore 612, 618
         }

@@ -51,7 +51,12 @@
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Course code cannot be empty.");
-                courseCode = value.Trim().ToUpper();
+
+                string trimmed = value.Trim();
+                if (!trimmed.All(char.IsDigit))
+                    throw new ArgumentException("Course code must contain numbers only.");
+
+                courseCode = trimmed;
             }
         }
 

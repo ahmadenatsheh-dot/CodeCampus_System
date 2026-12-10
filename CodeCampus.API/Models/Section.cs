@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+﻿using CodeCampus.API.Models_Users;
+using System.ComponentModel.DataAnnotations.Schema;
 
 namespace CodeCampus.API.Models
 {
@@ -7,6 +8,7 @@ namespace CodeCampus.API.Models
         private int id;
         private int courseId;
         private int semesterId;
+        private int instructorId;
         private int sectionNumber;
         private int? maxCapacity;
         private string joinCode = string.Empty;
@@ -17,10 +19,11 @@ namespace CodeCampus.API.Models
         {
         }
 
-        public Section(int courseId, int semesterId, int sectionNumber, int? maxCapacity = null)
+        public Section(int courseId, int semesterId, int instructorId, int sectionNumber, int? maxCapacity = null)
         {
             this.CourseId = courseId;
             this.SemesterId = semesterId;
+            this.InstructorId = instructorId;
             this.SectionNumber = sectionNumber;
             this.MaxCapacity = maxCapacity;
             this.CreatedAt = DateTime.UtcNow;
@@ -28,6 +31,16 @@ namespace CodeCampus.API.Models
             this.RegenerateJoinCode();
         }
 
+        public int InstructorId
+        {
+            get { return instructorId; }
+            set
+            {
+                if (value <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(value), "Instructor ID must be greater than 0.");
+                instructorId = value;
+            }
+        }
         public int CourseId
         {
             get { return courseId; }
@@ -128,5 +141,8 @@ namespace CodeCampus.API.Models
         public Semester? Semester { get; private set; }
         //علاقة الشعبة بالامتحانات
         public ICollection<Exam> Exams { get; set; }
+
+        [ForeignKey(nameof(InstructorId))]
+        public Instructor? Instructor { get; private set; }
     }
 }

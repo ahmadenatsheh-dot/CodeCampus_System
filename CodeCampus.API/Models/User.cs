@@ -9,6 +9,7 @@ namespace CodeCampus.API.Models
     {
         private int id;
         private string fullName = string.Empty;
+        [EmailAddress]
         private string email = string.Empty;
         private DateTime createdAt;
         private bool isActive;
@@ -55,7 +56,7 @@ namespace CodeCampus.API.Models
 
             }
         }
-        [EmailAddress]
+        
         public string Email
         {
             get { return email; }

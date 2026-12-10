@@ -1,6 +1,6 @@
 
 using Microsoft.EntityFrameworkCore;
-
+using CodeCampus.API.Services;
 namespace webapi_new
 {
     public class Program
@@ -21,7 +21,8 @@ namespace webapi_new
                     builder.Configuration.GetConnectionString("Connection"),
                     new MySqlServerVersion(new Version(8, 2, 12))
                 ));
-
+            builder.Services.AddScoped<ICourseService, CourseService>();
+            builder.Services.AddScoped<ISemesterService, SemesterService>();
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.

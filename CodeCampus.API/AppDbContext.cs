@@ -77,6 +77,11 @@ namespace webapi_new
                 .WithMany(s => s.Sections)
                 .HasForeignKey(s => s.SemesterId)
                 .OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Section>()
+                .HasOne(s => s.Instructor)
+                .WithMany(i => i.Sections)
+                .HasForeignKey(s => s.InstructorId)
+                .OnDelete(DeleteBehavior.Restrict);
         }
 
         public DbSet<Exam> Exams { get; set; }
@@ -93,6 +98,7 @@ namespace webapi_new
         public DbSet<MultipleChoiceQuestion> MultipleChoiceQuestions { get; set; }
         public DbSet<CodingQuestion> CodingQuestions { get; set; }
         public DbSet<Semester> Semesters { get; set; }
+        public DbSet<Instructor> Instructors { get; set; }
 
     }
 }
