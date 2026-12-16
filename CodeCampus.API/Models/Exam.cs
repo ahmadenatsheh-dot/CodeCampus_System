@@ -18,6 +18,7 @@ namespace CodeCampus.API.Models
 
         private Exam()
         {
+            
         }
 
         public Exam(

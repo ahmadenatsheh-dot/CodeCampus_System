@@ -43,7 +43,7 @@ namespace CodeCampus.API.Services
 
             string newNormalizedCode = dto.CourseCode.Trim();
 
-            // إذا تغيّر رقم الكورس، نتأكد إن الرقم الجديد مش مستخدم لكورس تاني
+            // إذا تغيّر رقم الكورس نتأكد إن الرقم الجديد مش مستخدم لكورس تاني
             if (newNormalizedCode != searchCode)
             {
                 bool codeExists = await db.Courses
@@ -113,7 +113,23 @@ namespace CodeCampus.API.Services
             await db.SaveChangesAsync();
             return true;
         }
+        public async Task<bool> DeleteCourseAsync(string courseCode)
+        {
+            string searchCode = courseCode.Trim();
+            var course = await db.Courses
+                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
 
+            if (course == null)
+                return false;
+
+            bool hasSections = await db.Sections.AnyAsync(s => s.CourseId == course.Id);
+            if (hasSections)
+                throw new InvalidOperationException("Cannot delete a course that has associated sections.");
+
+            db.Courses.Remove(course);
+            await db.SaveChangesAsync();
+            return true;
+        }
         private static DisplayCourseDto MapToDisplayDto(Course course)
         {
             return new DisplayCourseDto

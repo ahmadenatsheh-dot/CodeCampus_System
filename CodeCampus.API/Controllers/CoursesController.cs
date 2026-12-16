@@ -91,6 +91,22 @@ namespace CodeCampus.API.Controllers
             }
             return NoContent();
         }
+        [HttpDelete("{courseCode}")]
+        public async Task<IActionResult> DeleteCourse(string courseCode)
+        {
+            try
+            {
+                bool result = await courseService.DeleteCourseAsync(courseCode);
+                if (!result)
+                    return NotFound($"Course with code '{courseCode}' was not found.");
+
+                return NoContent();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Conflict(ex.Message);
+            }
+        }
 
     }
 }

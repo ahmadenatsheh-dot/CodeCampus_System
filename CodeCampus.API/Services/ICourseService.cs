@@ -10,6 +10,7 @@ namespace CodeCampus.API.Services
         Task<IEnumerable<DisplayCourseDto>> GetAllCoursesAsync(bool onlyActive = false);
         Task<bool> ActivateCourseAsync(string courseCode);
         Task<bool> DeactivateCourseAsync(string courseCode);
+        Task<bool> DeleteCourseAsync(string courseCode);
 
     }
 }

@@ -11,14 +11,24 @@ namespace webapi_new
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
-        protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+        /*protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
             string connectionString = "server = localhost; database = codecampus; user = root; password = ;";
             optionsBuilder.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 2, 12)));
-        }
+        }*/
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
+            modelBuilder.Entity<Course>().HasIndex(c => c.CourseCode).IsUnique();
+
+            modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
+
+            modelBuilder.Entity<Student>().HasIndex(s => s.StudentNumber).IsUnique();
+
+            modelBuilder.Entity<Section>().HasIndex(s => s.JoinCode).IsUnique();
+
+            modelBuilder.Entity<Enrollment>().HasIndex(e => new { e.StudentId, e.SectionId }).IsUnique();
+
             modelBuilder.Entity<ExamAttempt>()
                .HasOne(e => e.Exam)
                .WithMany(e => e.Attempts)

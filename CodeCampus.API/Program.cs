@@ -23,6 +23,7 @@ namespace webapi_new
                 ));
             builder.Services.AddScoped<ICourseService, CourseService>();
             builder.Services.AddScoped<ISemesterService, SemesterService>();
+            builder.Services.AddScoped<IExamService, ExamService>();
             var app = builder.Build();
 
             // Configure the HTTP request pipeline.
