@@ -1,6 +1,8 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Security.Claims;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CodeCampus.API.Controllers
 {
@@ -15,32 +17,114 @@ namespace CodeCampus.API.Controllers
             this.authService = authService;
         }
 
+        [EnableRateLimiting("AuthLoginPolicy")]
+        [HttpPost("setup-first-admin")]
+        public async Task<IActionResult> SetupFirstAdmin([FromBody] SetupFirstAdminDto dto)
+        {
+            var result = await authService.SetupFirstAdminAsync(dto);
+            return Ok(result);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("register-admin")]
+        public async Task<IActionResult> RegisterAdmin([FromBody] RegisterAdminDto dto)
+        {
+            var result = await authService.RegisterAdminAsync(dto);
+            return Ok(result);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("register-instructor")]
+        public async Task<IActionResult> RegisterInstructor([FromBody] RegisterInstructorDto dto)
+        {
+            var result = await authService.RegisterInstructorAsync(dto);
+            return Ok(result);
+        }
+
         [HttpPost("register-student")]
         public async Task<IActionResult> RegisterStudent([FromBody] RegisterStudentDto dto)
         {
-            try
-            {
-                var result = await authService.RegisterStudentAsync(dto);
-                return Ok(result);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            var result = await authService.RegisterStudentAsync(dto);
+            return Ok(result);
         }
 
+        [EnableRateLimiting("AuthVerify2faPolicy")]
+        [HttpPost("confirm-email")]
+        public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
+        {
+            var result = await authService.ConfirmEmailAsync(dto);
+            return Ok(result);
+        }
+
+        [EnableRateLimiting("AuthResendVerificationPolicy")]
+        [HttpPost("resend-verification")]
+        public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationDto dto)
+        {
+            var result = await authService.ResendVerificationCodeAsync(dto);
+            return Ok(result);
+        }
+
+        [EnableRateLimiting("AuthLoginPolicy")]
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
-            try
-            {
-                var result = await authService.LoginAsync(dto);
-                return Ok(result);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                return Unauthorized(new { message = ex.Message });
-            }
+            var result = await authService.LoginAsync(dto);
+            return Ok(result);
+        }
+
+        [EnableRateLimiting("AuthVerify2faPolicy")]
+        [HttpPost("verify-2fa")]
+        public async Task<IActionResult> VerifyTwoFactor([FromBody] VerifyTwoFactorDto dto)
+        {
+            var result = await authService.VerifyTwoFactorAsync(dto);
+            return Ok(result);
+        }
+
+        [EnableRateLimiting("AuthForgotPasswordPolicy")]
+        [HttpPost("forgot-password")]
+        public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
+        {
+            var result = await authService.ForgotPasswordAsync(dto);
+            return Ok(result);
+        }
+
+        [EnableRateLimiting("AuthResetPasswordPolicy")]
+        [HttpPost("reset-password")]
+        public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
+        {
+            var result = await authService.ResetPasswordAsync(dto);
+            return Ok(result);
+        }
+
+        // تغيير كلمة المرور للمستخدم الحالي (UserId من الـ JWT Token)
+        [Authorize]
+        [EnableRateLimiting("AuthChangePasswordPolicy")]
+        [HttpPost("change-password")]
+        public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordDto dto)
+        {
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var result = await authService.ChangePasswordAsync(userId, dto);
+            return Ok(result);
+        }
+
+        // بيانات المستخدم الحالي المحدّثة مباشرة من قاعدة البيانات
+        [Authorize]
+        [EnableRateLimiting("AuthMePolicy")]
+        [HttpGet("me")]
+        public async Task<IActionResult> GetMe()
+        {
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var result = await authService.GetCurrentUserAsync(userId);
+            return Ok(result);
+        }
+
+        private bool TryGetCurrentUserId(out int userId)
+        {
+            return int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId > 0;
         }
     }
 }

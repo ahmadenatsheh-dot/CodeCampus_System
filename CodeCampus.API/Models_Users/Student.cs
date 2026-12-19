@@ -4,31 +4,32 @@ namespace CodeCampus.API.Models
 {
     public class Student : User
     {
-        private string studentNumber = string.Empty;
+        private string? studentNumber;
 
         private Student() : base()
         {
             this.Role = UserRole.Student;
         }
 
-        public Student(string fullName, string email, string passwordHash, string studentNumber)
-        : base(fullName, email, passwordHash, UserRole.Student)
+        public Student(string fullName, string email, string passwordHash, string? studentNumber = null)
+            : base(fullName, email, passwordHash, UserRole.Student)
         {
             this.StudentNumber = studentNumber;
         }
-        public string StudentNumber
+
+        public string? StudentNumber
         {
             get { return studentNumber; }
             set
             {
-                if (string.IsNullOrWhiteSpace(value))
-                    throw new ArgumentException("Student number cannot be empty.");
-                studentNumber = value.Trim();
+                studentNumber = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
             }
         }
-        //علاقة الطالب بمحاولات الامتحان
-        public ICollection<ExamAttempt> ExamAttempts { get; set; }
-        //علاقة الطالب بالتسجيل
-        public ICollection<Enrollment> Enrollments { get; set; }
+
+        // علاقة الطالب بمحاولات الامتحان
+        public ICollection<ExamAttempt> ExamAttempts { get; set; } = new List<ExamAttempt>();
+
+        // علاقة الطالب بالتسجيل
+        public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
     }
 }

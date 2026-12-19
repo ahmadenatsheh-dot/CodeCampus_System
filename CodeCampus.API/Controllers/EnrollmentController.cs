@@ -1,9 +1,11 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Security.Claims;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CodeCampus.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class EnrollmentController : ControllerBase
@@ -18,13 +20,30 @@ namespace CodeCampus.API.Controllers
         [HttpGet("{enrollmentId:int}")]
         public async Task<IActionResult> GetEnrollment(int enrollmentId)
         {
-            var enrollment = await enrollmentService.GetEnrollmentByIdAsync(enrollmentId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            string role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+            var enrollment = await enrollmentService.GetEnrollmentByIdAsync(enrollmentId, userId, role);
             if (enrollment == null)
                 return NotFound(new { message = $"Enrollment with ID '{enrollmentId}' was not found." });
 
             return Ok(enrollment);
         }
 
+        // الطالب يعرض تسجيلاته فقط بدون إرسال أي ID
+        [Authorize(Roles = "Student")]
+        [HttpGet("my")]
+        public async Task<IActionResult> GetMyEnrollments()
+        {
+            if (!TryGetCurrentUserId(out int studentId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var enrollments = await enrollmentService.GetEnrollmentsByStudentIdAsync(studentId);
+            return Ok(enrollments);
+        }
+
+        [Authorize(Roles = "Admin")]
         [HttpGet("student/{studentId:int}")]
         public async Task<IActionResult> GetEnrollmentsByStudentId(int studentId)
         {
@@ -32,78 +51,75 @@ namespace CodeCampus.API.Controllers
             return Ok(enrollments);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpGet("section/{sectionId:int}")]
         public async Task<IActionResult> GetEnrollmentsBySectionId(int sectionId)
         {
-            var enrollments = await enrollmentService.GetEnrollmentsBySectionIdAsync(sectionId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            var enrollments = await enrollmentService.GetEnrollmentsBySectionIdAsync(sectionId, userId, isAdmin);
             return Ok(enrollments);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpPost]
         public async Task<IActionResult> CreateEnrollment([FromBody] CreateEnrollmentDto createDto)
         {
-            try
-            {
-                var enrollment = await enrollmentService.CreateEnrollmentAsync(createDto);
-                return CreatedAtAction(nameof(GetEnrollment), new { enrollmentId = enrollment.Id }, enrollment);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            var enrollment = await enrollmentService.CreateEnrollmentAsync(createDto, userId, isAdmin);
+            return CreatedAtAction(nameof(GetEnrollment), new { enrollmentId = enrollment.Id }, enrollment);
         }
 
+        // الطالب ينضم للشعبة بكود الانضمام فقط (StudentId من التوكن)
+        [Authorize(Roles = "Student")]
         [HttpPost("join")]
         public async Task<IActionResult> EnrollByJoinCode([FromBody] EnrollByJoinCodeDto enrollDto)
         {
-            try
-            {
-                var result = await enrollmentService.EnrollByJoinCodeAsync(enrollDto);
-                return CreatedAtAction(nameof(GetEnrollment), new { enrollmentId = result.Id }, result);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            if (!TryGetCurrentUserId(out int studentId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var result = await enrollmentService.EnrollByJoinCodeAsync(studentId, enrollDto);
+            return CreatedAtAction(nameof(GetEnrollment), new { enrollmentId = result.Id }, result);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpPatch("{enrollmentId:int}/transfer")]
         public async Task<IActionResult> TransferEnrollment(int enrollmentId, [FromBody] UpdateEnrollmentDto updateEnrollmentDto)
         {
-            try
-            {
-                var updatedEnrollment = await enrollmentService.UpdateEnrollmentAsync(enrollmentId, updateEnrollmentDto);
-                if (updatedEnrollment == null)
-                    return NotFound(new { message = $"Enrollment with ID '{enrollmentId}' was not found." });
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
 
-                return Ok(updatedEnrollment);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            bool isAdmin = User.IsInRole("Admin");
+            var updatedEnrollment = await enrollmentService.UpdateEnrollmentAsync(enrollmentId, updateEnrollmentDto, userId, isAdmin);
+            if (updatedEnrollment == null)
+                return NotFound(new { message = $"Enrollment with ID '{enrollmentId}' was not found." });
+
+            return Ok(updatedEnrollment);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpDelete("{enrollmentId:int}")]
         public async Task<IActionResult> DeleteEnrollment(int enrollmentId)
         {
-            bool deleted = await enrollmentService.DeleteEnrollmentAsync(enrollmentId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            bool deleted = await enrollmentService.DeleteEnrollmentAsync(enrollmentId, userId, isAdmin);
             if (!deleted)
                 return NotFound(new { message = $"Enrollment with ID '{enrollmentId}' was not found." });
 
             return NoContent();
+        }
+
+        private bool TryGetCurrentUserId(out int userId)
+        {
+            return int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId > 0;
         }
     }
 }

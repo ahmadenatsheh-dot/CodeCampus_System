@@ -1,7 +1,7 @@
-﻿using CodeCampus.API.Roles;
-using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel.DataAnnotations.Schema;
 using System.Globalization;
 using System.Net.Mail;
+using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.Models
 {
@@ -9,15 +9,14 @@ namespace CodeCampus.API.Models
     {
         private int id;
         private string fullName = string.Empty;
-       
         private string email = string.Empty;
         private DateTime createdAt;
         private bool isActive;
         private UserRole role;
         private string passwordHash = string.Empty;
+
         protected User()
         {
-            
         }
 
         protected User(string fullName, string email, string passwordHash, UserRole role)
@@ -27,26 +26,11 @@ namespace CodeCampus.API.Models
             this.SetPasswordHash(passwordHash);
             this.CreatedAt = DateTime.UtcNow;
             this.IsActive = false;
+            this.IsEmailConfirmed = false;
+            this.TwoFactorEnabled = true;
             this.Role = role;
         }
 
-        public string PasswordHash
-        {
-            get { return passwordHash; }
-            private set { passwordHash = value; }
-        }
-
-        public void SetPasswordHash(string hash)
-        {
-            if (string.IsNullOrWhiteSpace(hash))
-                throw new ArgumentException("Password hash cannot be empty.");
-            this.passwordHash = hash;
-        }
-
-        public void Activate()
-        {
-            this.IsActive = true;
-        }
         public int Id
         {
             get { return id; }
@@ -65,12 +49,11 @@ namespace CodeCampus.API.Models
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Full name cannot be empty.");
-               string cleanName = value.Trim().ToLower();
+                string cleanName = value.Trim().ToLower();
                 fullName = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(cleanName);
-
             }
         }
-        
+
         public string Email
         {
             get { return email; }
@@ -86,6 +69,12 @@ namespace CodeCampus.API.Models
 
                 email = trimmedEmail;
             }
+        }
+
+        public string PasswordHash
+        {
+            get { return passwordHash; }
+            private set { passwordHash = value; }
         }
 
         public DateTime CreatedAt
@@ -109,6 +98,107 @@ namespace CodeCampus.API.Models
         {
             get { return role; }
             protected set { role = value; }
+        }
+
+        // Email Confirmation
+        public bool IsEmailConfirmed { get; private set; }
+        public string? EmailVerificationCodeHash { get; private set; }
+        public DateTime? EmailVerificationCodeExpiresAt { get; private set; }
+
+        // Two-Factor Authentication (2FA)
+        public bool TwoFactorEnabled { get; private set; } = true;
+        public string? TwoFactorCodeHash { get; private set; }
+        public DateTime? TwoFactorCodeExpiresAt { get; private set; }
+
+        // Password Reset
+        public string? PasswordResetCodeHash { get; private set; }
+        public DateTime? PasswordResetCodeExpiresAt { get; private set; }
+        public int PasswordResetFailedAttempts { get; private set; }
+
+        // Brute-force Lockout Protection
+        public int FailedLoginAttempts { get; private set; }
+        public DateTime? LockoutEnd { get; private set; }
+
+        [NotMapped]
+        public bool IsLockedOut => LockoutEnd.HasValue && LockoutEnd.Value > DateTime.UtcNow;
+
+        public void SetPasswordHash(string newPasswordHash)
+        {
+            if (string.IsNullOrWhiteSpace(newPasswordHash))
+                throw new ArgumentException("Password hash cannot be empty.", nameof(newPasswordHash));
+
+            PasswordHash = newPasswordHash;
+        }
+
+        public void Activate() => this.IsActive = true;
+        public void Deactivate() => this.IsActive = false;
+
+        public void SetEmailVerificationCode(string codeHash, DateTime expiresAt)
+        {
+            this.EmailVerificationCodeHash = codeHash;
+            this.EmailVerificationCodeExpiresAt = expiresAt;
+        }
+
+        public void ConfirmEmail()
+        {
+            this.IsEmailConfirmed = true;
+            this.IsActive = true;
+            this.EmailVerificationCodeHash = null;
+            this.EmailVerificationCodeExpiresAt = null;
+        }
+
+        public void SetTwoFactorCode(string codeHash, DateTime expiresAt)
+        {
+            this.TwoFactorCodeHash = codeHash;
+            this.TwoFactorCodeExpiresAt = expiresAt;
+        }
+
+        public void ClearTwoFactorCode()
+        {
+            this.TwoFactorCodeHash = null;
+            this.TwoFactorCodeExpiresAt = null;
+        }
+
+        public void RecordFailedLogin(int maxAttempts = 5, int lockoutMinutes = 15)
+        {
+            this.FailedLoginAttempts++;
+            if (this.FailedLoginAttempts >= maxAttempts)
+            {
+                this.LockoutEnd = DateTime.UtcNow.AddMinutes(lockoutMinutes);
+                this.FailedLoginAttempts = 0;
+            }
+        }
+
+        public void ResetFailedLoginAttempts()
+        {
+            this.FailedLoginAttempts = 0;
+            this.LockoutEnd = null;
+        }
+
+        public void SetPasswordResetCode(string codeHash, DateTime expiresAt)
+        {
+            if (string.IsNullOrWhiteSpace(codeHash))
+                throw new ArgumentException("Password reset code hash cannot be empty.", nameof(codeHash));
+
+            PasswordResetCodeHash = codeHash;
+            PasswordResetCodeExpiresAt = expiresAt;
+            PasswordResetFailedAttempts = 0;
+        }
+
+        public void RecordFailedPasswordResetAttempt(int maxAttempts = 5)
+        {
+            PasswordResetFailedAttempts++;
+            if (PasswordResetFailedAttempts >= maxAttempts)
+            {
+                ClearPasswordResetCode();
+            }
+        }
+
+        public void ClearPasswordResetCode()
+        {
+            PasswordResetCodeHash = null;
+            PasswordResetCodeExpiresAt = null;
+            PasswordResetFailedAttempts = 0;
         }
     }
 }

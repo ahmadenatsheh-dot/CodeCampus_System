@@ -14,15 +14,21 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplayStudentAnswerDto> SaveOrUpdateAnswerAsync(SubmitAnswerDto dto)
+        public async Task<DisplayStudentAnswerDto> SaveOrUpdateAnswerAsync(int studentId, SubmitAnswerDto dto)
         {
             var attempt = await db.ExamAttempts.FirstOrDefaultAsync(a => a.Id == dto.ExamAttemptId);
             if (attempt == null)
                 throw new KeyNotFoundException($"ExamAttempt with ID '{dto.ExamAttemptId}' was not found.");
 
+            if (attempt.StudentId != studentId)
+                throw new UnauthorizedAccessException("You can only submit answers for your own exam attempt.");
+
             var question = await db.Questions.FirstOrDefaultAsync(q => q.Id == dto.QuestionId);
             if (question == null)
                 throw new KeyNotFoundException($"Question with ID '{dto.QuestionId}' was not found.");
+
+            if (question.ExamId != attempt.ExamId)
+                throw new InvalidOperationException("This question does not belong to the exam of this attempt.");
 
             var existing = await db.StudentAnswers.FirstOrDefaultAsync(a =>
                 a.ExamAttemptId == dto.ExamAttemptId && a.QuestionId == dto.QuestionId);
@@ -46,26 +52,57 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(existing);
         }
 
-        public async Task<DisplayStudentAnswerDto?> ManualGradeAsync(int answerId, GradeAnswerDto dto)
+        public async Task<DisplayStudentAnswerDto?> ManualGradeAsync(int answerId, GradeAnswerDto dto, int actorUserId, bool isAdmin)
         {
             var answer = await db.StudentAnswers
                 .Include(a => a.Question)
+                .Include(a => a.ExamAttempt)
+                    .ThenInclude(ea => ea!.Exam)
+                        .ThenInclude(e => e!.Section)
                 .FirstOrDefaultAsync(a => a.Id == answerId);
 
             if (answer == null)
                 return null;
 
+            if (!isAdmin && answer.ExamAttempt?.Exam?.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only grade answers for exams in your own sections.");
+
             if (answer.Question == null)
                 throw new KeyNotFoundException($"Question associated with answer ID '{answerId}' was not found.");
 
             answer.GradeCodingByAdmin(dto.MarksAwarded, answer.Question);
+
+            if (answer.ExamAttempt != null && answer.ExamAttempt.IsClosed)
+            {
+                var attemptAnswers = await db.StudentAnswers
+                    .Where(a => a.ExamAttemptId == answer.ExamAttemptId)
+                    .ToListAsync();
+
+                answer.ExamAttempt.RecalculateTotalScore(attemptAnswers);
+            }
+
             await db.SaveChangesAsync();
 
             return MapToDisplayDto(answer);
         }
 
-        public async Task<IEnumerable<DisplayStudentAnswerDto>> GetAnswersByAttemptIdAsync(int attemptId)
+        public async Task<IEnumerable<DisplayStudentAnswerDto>> GetAnswersByAttemptIdAsync(int attemptId, int actorUserId, string actorRole)
         {
+            var attempt = await db.ExamAttempts
+                .AsNoTracking()
+                .Include(a => a.Exam)
+                    .ThenInclude(e => e!.Section)
+                .FirstOrDefaultAsync(a => a.Id == attemptId);
+
+            if (attempt == null)
+                throw new KeyNotFoundException($"Attempt with ID '{attemptId}' was not found.");
+
+            if (actorRole == "Student" && attempt.StudentId != actorUserId)
+                throw new UnauthorizedAccessException("You are not authorized to view answers for this attempt.");
+
+            if (actorRole == "Instructor" && attempt.Exam?.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You are not authorized to view answers for this section.");
+
             var answers = await db.StudentAnswers
                 .AsNoTracking()
                 .Where(a => a.ExamAttemptId == attemptId)

@@ -1,4 +1,5 @@
 ﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using CodeCampus.API.QuestionModels;
 using CodeCampus.API.Roles;
@@ -16,11 +17,20 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplayQuestionDto> CreateQuestionAsync(CreateQuestionDto dto)
+        public async Task<DisplayQuestionDto> CreateQuestionAsync(CreateQuestionDto dto, int actorUserId, bool isAdmin)
         {
-            bool examExists = await db.Exams.AnyAsync(e => e.Id == dto.ExamId);
-            if (!examExists)
+            var exam = await db.Exams
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == dto.ExamId);
+
+            if (exam == null)
                 throw new KeyNotFoundException($"Exam with ID '{dto.ExamId}' was not found.");
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only add questions to exams in your own sections.");
+
+            if (exam.Status != ExamStatus.Draft)
+                throw new InvalidOperationException("Questions can only be added to draft exams.");
 
             Question question = dto.QuestionType switch
             {
@@ -54,8 +64,19 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(question);
         }
 
-        public async Task<IEnumerable<DisplayQuestionDto>> GetQuestionsByExamIdAsync(int examId)
+        public async Task<IEnumerable<DisplayQuestionDto>> GetQuestionsByExamIdAsync(int examId, int actorUserId, bool isAdmin)
         {
+            var exam = await db.Exams
+                .AsNoTracking()
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == examId);
+
+            if (exam == null)
+                throw new KeyNotFoundException($"Exam with ID '{examId}' was not found.");
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only view questions for exams in your own sections.");
+
             var questions = await db.Questions
                 .AsNoTracking()
                 .Where(q => q.ExamId == examId)
@@ -64,8 +85,43 @@ namespace CodeCampus.API.Services
             return questions.Select(MapToDisplayDto);
         }
 
-        public async Task<IEnumerable<StudentQuestionDto>> GetStudentQuestionsByExamIdAsync(int examId)
+        public async Task<IEnumerable<StudentQuestionDto>> GetStudentQuestionsByExamIdAsync(int examId, int actorUserId, string actorRole)
         {
+            var exam = await db.Exams
+                .AsNoTracking()
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == examId);
+
+            if (exam == null)
+                throw new KeyNotFoundException($"Exam with ID '{examId}' was not found.");
+
+            if (actorRole == "Instructor" && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only view questions for exams in your own sections.");
+
+            if (actorRole == "Student")
+            {
+                bool isEnrolled = await db.Enrollments.AnyAsync(e =>
+                    e.StudentId == actorUserId &&
+                    e.SectionId == exam.SectionId &&
+                    e.IsActive);
+
+                if (!isEnrolled)
+                    throw new UnauthorizedAccessException("You are not actively enrolled in this exam's section.");
+
+                var now = DateTime.UtcNow;
+                if (exam.Status != ExamStatus.Published || now < exam.StartTime)
+                    throw new InvalidOperationException("Exam questions are not currently available.");
+
+                bool hasActiveAttempt = await db.ExamAttempts.AnyAsync(a =>
+                    a.ExamId == examId &&
+                    a.StudentId == actorUserId &&
+                    !a.IsSubmitted &&
+                    a.ExpiresAt > now);
+
+                if (!hasActiveAttempt)
+                    throw new InvalidOperationException("You must have an active exam attempt to view the questions.");
+            }
+
             var questions = await db.Questions
                 .AsNoTracking()
                 .Where(q => q.ExamId == examId)
@@ -84,11 +140,25 @@ namespace CodeCampus.API.Services
             });
         }
 
-        public async Task<bool> DeleteQuestionAsync(int questionId)
+        public async Task<bool> DeleteQuestionAsync(int questionId, int actorUserId, bool isAdmin)
         {
-            var question = await db.Questions.FindAsync(questionId);
+            var question = await db.Questions
+                .Include(q => q.Exam)
+                    .ThenInclude(e => e!.Section)
+                .FirstOrDefaultAsync(q => q.Id == questionId);
+
             if (question == null)
                 return false;
+
+            if (!isAdmin && question.Exam?.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only delete questions from exams in your own sections.");
+
+            if (question.Exam != null && question.Exam.Status != ExamStatus.Draft)
+                throw new InvalidOperationException("Questions can only be deleted from draft exams.");
+
+            bool hasAnswers = await db.StudentAnswers.AnyAsync(a => a.QuestionId == questionId);
+            if (hasAnswers)
+                throw new InvalidOperationException("Cannot delete a question that already has student answers.");
 
             db.Questions.Remove(question);
             await db.SaveChangesAsync();

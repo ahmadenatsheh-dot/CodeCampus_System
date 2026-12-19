@@ -1,9 +1,11 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Security.Claims;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CodeCampus.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class StudentAnswerController : ControllerBase
@@ -15,46 +17,46 @@ namespace CodeCampus.API.Controllers
             this.answerService = answerService;
         }
 
+        [Authorize(Roles = "Student")]
         [HttpPost]
         public async Task<IActionResult> SubmitAnswer([FromBody] SubmitAnswerDto dto)
         {
-            try
-            {
-                var result = await answerService.SaveOrUpdateAnswerAsync(dto);
-                return Ok(result);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            if (!TryGetCurrentUserId(out int studentId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var result = await answerService.SaveOrUpdateAnswerAsync(studentId, dto);
+            return Ok(result);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpPatch("{answerId:int}/grade")]
         public async Task<IActionResult> ManualGrade(int answerId, [FromBody] GradeAnswerDto dto)
         {
-            try
-            {
-                var result = await answerService.ManualGradeAsync(answerId, dto);
-                if (result == null)
-                    return NotFound(new { message = $"Answer with ID '{answerId}' was not found." });
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
 
-                return Ok(result);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return Conflict(new { message = ex.Message });
-            }
+            bool isAdmin = User.IsInRole("Admin");
+            var result = await answerService.ManualGradeAsync(answerId, dto, userId, isAdmin);
+            if (result == null)
+                return NotFound(new { message = $"Answer with ID '{answerId}' was not found." });
+
+            return Ok(result);
         }
 
         [HttpGet("attempt/{attemptId:int}")]
         public async Task<IActionResult> GetAnswersByAttempt(int attemptId)
         {
-            var answers = await answerService.GetAnswersByAttemptIdAsync(attemptId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            string role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+            var answers = await answerService.GetAnswersByAttemptIdAsync(attemptId, userId, role);
             return Ok(answers);
+        }
+
+        private bool TryGetCurrentUserId(out int userId)
+        {
+            return int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId > 0;
         }
     }
 }

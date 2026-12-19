@@ -1,9 +1,11 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Security.Claims;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CodeCampus.API.Controllers
 {
+    [Authorize]
     [Route("api/[controller]")]
     [ApiController]
     public class QuestionController : ControllerBase
@@ -15,42 +17,62 @@ namespace CodeCampus.API.Controllers
             this.questionService = questionService;
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpPost]
         public async Task<IActionResult> CreateQuestion([FromBody] CreateQuestionDto dto)
         {
-            try
-            {
-                var created = await questionService.CreateQuestionAsync(dto);
-                return Ok(created);
-            }
-            catch (KeyNotFoundException ex)
-            {
-                return NotFound(new { message = ex.Message });
-            }
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            var created = await questionService.CreateQuestionAsync(dto, userId, isAdmin);
+            return Ok(created);
         }
 
+        // للأدمن أو مدرّس الشعبة فقط (يُرجع الإجابات الصحيحة)
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpGet("exam/{examId:int}")]
         public async Task<IActionResult> GetQuestionsByExam(int examId)
         {
-            var questions = await questionService.GetQuestionsByExamIdAsync(examId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            var questions = await questionService.GetQuestionsByExamIdAsync(examId, userId, isAdmin);
             return Ok(questions);
         }
 
+        // للطالب فقط إذا كان مسجلاً ولديه محاولة نشطة بعد بدء الامتحان
+        [Authorize(Roles = "Student,Instructor,Admin")]
         [HttpGet("exam/{examId:int}/student")]
         public async Task<IActionResult> GetStudentQuestionsByExam(int examId)
         {
-            var questions = await questionService.GetStudentQuestionsByExamIdAsync(examId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            string role = User.FindFirstValue(ClaimTypes.Role) ?? string.Empty;
+            var questions = await questionService.GetStudentQuestionsByExamIdAsync(examId, userId, role);
             return Ok(questions);
         }
 
+        [Authorize(Roles = "Admin,Instructor")]
         [HttpDelete("{questionId:int}")]
         public async Task<IActionResult> DeleteQuestion(int questionId)
         {
-            bool deleted = await questionService.DeleteQuestionAsync(questionId);
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            bool deleted = await questionService.DeleteQuestionAsync(questionId, userId, isAdmin);
             if (!deleted)
                 return NotFound(new { message = $"Question with ID '{questionId}' was not found." });
 
             return NoContent();
+        }
+
+        private bool TryGetCurrentUserId(out int userId)
+        {
+            return int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out userId) && userId > 0;
         }
     }
 }

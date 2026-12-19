@@ -1,5 +1,6 @@
 ﻿using CodeCampus.API.Models;
 using CodeCampus.API.Roles;
+
 namespace CodeCampus.API.Models_Users
 {
     public class Admin : User
@@ -8,10 +9,10 @@ namespace CodeCampus.API.Models_Users
         {
             this.Role = UserRole.Admin;
         }
-        public Admin(string fullName, string email, string passwordHash, string studentNumber)
-        : base(fullName, email, passwordHash, UserRole.Student)
+
+        public Admin(string fullName, string email, string passwordHash)
+            : base(fullName, email, passwordHash, UserRole.Admin)
         {
-           
         }
     }
 }

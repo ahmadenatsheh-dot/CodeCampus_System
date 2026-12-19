@@ -8,12 +8,13 @@ namespace CodeCampus.API.Services
     public class EnrollmentService : IEnrollmentService
     {
         private readonly AppDbContext db;
+
         public EnrollmentService(AppDbContext db)
         {
             this.db = db;
         }
 
-        public async Task<DisplayEnrollmentDto> CreateEnrollmentAsync(CreateEnrollmentDto createEnrollmentDto)
+        public async Task<DisplayEnrollmentDto> CreateEnrollmentAsync(CreateEnrollmentDto createEnrollmentDto, int actorUserId, bool isAdmin)
         {
             bool studentExists = await db.Students.AnyAsync(s => s.Id == createEnrollmentDto.StudentId);
             if (!studentExists)
@@ -22,6 +23,9 @@ namespace CodeCampus.API.Services
             var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == createEnrollmentDto.SectionId);
             if (section == null)
                 throw new KeyNotFoundException($"Section with ID '{createEnrollmentDto.SectionId}' was not found.");
+
+            if (!isAdmin && section.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only enroll students in your own sections.");
 
             if (!section.IsActive)
                 throw new InvalidOperationException("The section is not available for enrollment.");
@@ -35,36 +39,40 @@ namespace CodeCampus.API.Services
 
             if (section.MaxCapacity.HasValue)
             {
-                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id);
+                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id && e.IsActive);
                 if (currentCount >= section.MaxCapacity.Value)
                     throw new InvalidOperationException("The section has reached its maximum capacity.");
             }
 
-            
             var enrollment = new Enrollment(createEnrollmentDto.StudentId, createEnrollmentDto.SectionId);
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync();
 
-            
             return MapToDisplayDto(enrollment);
         }
 
-        public async Task<bool> DeleteEnrollmentAsync(int enrollmentId)
+        public async Task<bool> DeleteEnrollmentAsync(int enrollmentId, int actorUserId, bool isAdmin)
         {
-            var exists = await db.Enrollments.FindAsync(enrollmentId);
-            if (exists == null)
+            var enrollment = await db.Enrollments
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == enrollmentId);
+
+            if (enrollment == null)
                 return false;
 
-            db.Enrollments.Remove(exists);
+            if (!isAdmin && enrollment.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only remove students from your own sections.");
+
+            db.Enrollments.Remove(enrollment);
             await db.SaveChangesAsync();
             return true;
         }
 
-        public async Task<DisplayEnrollmentDto> EnrollByJoinCodeAsync(EnrollByJoinCodeDto enrollDto)
+        public async Task<DisplayEnrollmentDto> EnrollByJoinCodeAsync(int studentId, EnrollByJoinCodeDto enrollDto)
         {
-            bool studentExists = await db.Students.AnyAsync(s => s.Id == enrollDto.StudentId);
+            bool studentExists = await db.Students.AnyAsync(s => s.Id == studentId);
             if (!studentExists)
-                throw new KeyNotFoundException($"Student with ID '{enrollDto.StudentId}' was not found.");
+                throw new KeyNotFoundException("Student account was not found.");
 
             string normalizedCode = enrollDto.JoinCode.Trim();
             var section = await db.Sections.FirstOrDefaultAsync(s => s.JoinCode == normalizedCode);
@@ -75,41 +83,62 @@ namespace CodeCampus.API.Services
                 throw new InvalidOperationException("The section is not available for enrollment.");
 
             bool alreadyEnrolled = await db.Enrollments.AnyAsync(e =>
-                e.StudentId == enrollDto.StudentId &&
+                e.StudentId == studentId &&
                 e.SectionId == section.Id);
 
             if (alreadyEnrolled)
-                throw new InvalidOperationException("The student is already enrolled in this section.");
+                throw new InvalidOperationException("You are already enrolled in this section.");
 
             if (section.MaxCapacity.HasValue)
             {
-                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id);
+                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id && e.IsActive);
                 if (currentCount >= section.MaxCapacity.Value)
                     throw new InvalidOperationException("The section has reached its maximum capacity.");
             }
 
-            var enrollment = new Enrollment(enrollDto.StudentId, section.Id);
+            var enrollment = new Enrollment(studentId, section.Id);
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync();
 
             return MapToDisplayDto(enrollment);
         }
 
-        public async Task<DisplayEnrollmentDto?> GetEnrollmentByIdAsync(int enrollmentId)
+        public async Task<DisplayEnrollmentDto?> GetEnrollmentByIdAsync(int enrollmentId, int actorUserId, string actorRole)
         {
             var enrollment = await db.Enrollments
                 .AsNoTracking()
+                .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == enrollmentId);
 
-            return enrollment == null ? null : MapToDisplayDto(enrollment);
+            if (enrollment == null)
+                return null;
+
+            if (actorRole == "Student" && enrollment.StudentId != actorUserId)
+                throw new UnauthorizedAccessException("You are not authorized to view this enrollment.");
+
+            if (actorRole == "Instructor" && enrollment.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You are not authorized to view enrollments for this section.");
+
+            return MapToDisplayDto(enrollment);
         }
 
-        public async Task<IEnumerable<DisplayEnrollmentDto>> GetEnrollmentsBySectionIdAsync(int sectionId)
+        public async Task<IEnumerable<DisplayEnrollmentDto>> GetEnrollmentsBySectionIdAsync(int sectionId, int actorUserId, bool isAdmin)
         {
+            var section = await db.Sections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == sectionId);
+
+            if (section == null)
+                throw new KeyNotFoundException($"Section with ID '{sectionId}' was not found.");
+
+            if (!isAdmin && section.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You are not authorized to view enrollments for this section.");
+
             var enrollments = await db.Enrollments
                 .AsNoTracking()
                 .Where(e => e.SectionId == sectionId)
                 .ToListAsync();
+
             return enrollments.Select(MapToDisplayDto);
         }
 
@@ -119,20 +148,30 @@ namespace CodeCampus.API.Services
                 .AsNoTracking()
                 .Where(e => e.StudentId == studentId)
                 .ToListAsync();
+
             return enrollments.Select(MapToDisplayDto);
         }
 
-        public async Task<DisplayEnrollmentDto?> UpdateEnrollmentAsync(int enrollmentId, UpdateEnrollmentDto updateEnrollmentDto)
+        public async Task<DisplayEnrollmentDto?> UpdateEnrollmentAsync(int enrollmentId, UpdateEnrollmentDto updateEnrollmentDto, int actorUserId, bool isAdmin)
         {
-            var enrollment = await db.Enrollments.FirstOrDefaultAsync(e => e.Id == enrollmentId);
+            var enrollment = await db.Enrollments
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == enrollmentId);
+
             if (enrollment == null)
                 return null;
 
-            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == updateEnrollmentDto.SectionId);
-            if (section == null)
+            if (!isAdmin && enrollment.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only transfer students from your own sections.");
+
+            var targetSection = await db.Sections.FirstOrDefaultAsync(s => s.Id == updateEnrollmentDto.SectionId);
+            if (targetSection == null)
                 throw new KeyNotFoundException($"Section with ID '{updateEnrollmentDto.SectionId}' was not found.");
 
-            if (!section.IsActive)
+            if (!isAdmin && targetSection.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only transfer students to your own sections.");
+
+            if (!targetSection.IsActive)
                 throw new InvalidOperationException("Cannot transfer to an inactive section.");
 
             bool duplicateExists = await db.Enrollments.AnyAsync(e =>
@@ -143,10 +182,10 @@ namespace CodeCampus.API.Services
             if (duplicateExists)
                 throw new InvalidOperationException("Student is already enrolled in this section.");
 
-            if (section.MaxCapacity.HasValue && enrollment.SectionId != section.Id)
+            if (targetSection.MaxCapacity.HasValue && enrollment.SectionId != targetSection.Id)
             {
-                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id);
-                if (currentCount >= section.MaxCapacity.Value)
+                int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == targetSection.Id && e.IsActive);
+                if (currentCount >= targetSection.MaxCapacity.Value)
                     throw new InvalidOperationException("Target section has reached its maximum capacity.");
             }
 

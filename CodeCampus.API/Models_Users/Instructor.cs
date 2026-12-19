@@ -7,13 +7,14 @@ namespace CodeCampus.API.Models_Users
     {
         private Instructor() : base()
         {
-            this.Role = Roles.UserRole.Instructor;
-            
+            this.Role = UserRole.Instructor;
         }
-        public Instructor(string fullName, string email, string passwordHash, string studentNumber)
-        : base(fullName, email, passwordHash, UserRole.Student)
+
+        public Instructor(string fullName, string email, string passwordHash)
+            : base(fullName, email, passwordHash, UserRole.Instructor)
         {
         }
+
         public ICollection<Section> Sections { get; set; } = new List<Section>();
     }
 }

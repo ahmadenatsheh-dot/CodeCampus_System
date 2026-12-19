@@ -339,6 +339,15 @@ namespace CodeCampus.API.Migrations
                         .IsRequired()
                         .HasColumnType("varchar(255)");
 
+                    b.Property<DateTime?>("EmailVerificationCodeExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("EmailVerificationCodeHash")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("FailedLoginAttempts")
+                        .HasColumnType("int");
+
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasColumnType("longtext");
@@ -346,12 +355,36 @@ namespace CodeCampus.API.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<bool>("IsEmailConfirmed")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("LockoutEnd")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("longtext");
 
+                    b.Property<DateTime?>("PasswordResetCodeExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("PasswordResetCodeHash")
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("PasswordResetFailedAttempts")
+                        .HasColumnType("int");
+
                     b.Property<int>("Role")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("TwoFactorCodeExpiresAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("TwoFactorCodeHash")
+                        .HasColumnType("longtext");
+
+                    b.Property<bool>("TwoFactorEnabled")
+                        .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
 
@@ -398,7 +431,6 @@ namespace CodeCampus.API.Migrations
                     b.HasBaseType("CodeCampus.API.Models.User");
 
                     b.Property<string>("StudentNumber")
-                        .IsRequired()
                         .HasColumnType("varchar(255)");
 
                     b.HasIndex("StudentNumber")

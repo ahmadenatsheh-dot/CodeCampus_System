@@ -15,11 +15,14 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplayExamDto> CreateExamAsync(CreateExamDto examDto)
+        public async Task<DisplayExamDto> CreateExamAsync(CreateExamDto examDto, int actorUserId, bool isAdmin)
         {
-            bool sectionExists = await db.Sections.AnyAsync(s => s.Id == examDto.SectionId);
-            if (!sectionExists)
+            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == examDto.SectionId);
+            if (section == null)
                 throw new KeyNotFoundException($"Section with ID '{examDto.SectionId}' was not found.");
+
+            if (!isAdmin && section.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only create exams for your own sections.");
 
             string normalizedTitle = examDto.Title.Trim();
             bool titleExists = await db.Exams.AnyAsync(e =>
@@ -50,11 +53,17 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(exam);
         }
 
-        public async Task<DisplayExamDto?> UpdateExamAsync(int examId, UpdateExamDto examDto)
+        public async Task<DisplayExamDto?> UpdateExamAsync(int examId, UpdateExamDto examDto, int actorUserId, bool isAdmin)
         {
-            var exam = await db.Exams.FirstOrDefaultAsync(e => e.Id == examId);
+            var exam = await db.Exams
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == examId);
+
             if (exam == null)
                 return null;
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only update exams in your own sections.");
 
             string normalizedTitle = examDto.Title.Trim();
             bool titleExists = await db.Exams.AnyAsync(e =>
@@ -89,18 +98,56 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(exam);
         }
 
-        public async Task<DisplayExamDto?> GetExamByTitleAsync(int sectionId, string title)
+        public async Task<DisplayExamDto?> GetExamByTitleAsync(int sectionId, string title, int actorUserId, string actorRole)
         {
-            string normalizedTitle = title.Trim().ToLower();
-            var exam = await db.Exams
+            var section = await db.Sections
                 .AsNoTracking()
-                .FirstOrDefaultAsync(e => e.SectionId == sectionId && e.Title.ToLower() == normalizedTitle);
+                .FirstOrDefaultAsync(s => s.Id == sectionId);
 
+            if (section == null)
+                throw new KeyNotFoundException($"Section with ID '{sectionId}' was not found.");
+
+            if (actorRole == "Instructor" && section.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only view exams in your own sections.");
+
+            string normalizedTitle = title.Trim().ToLower();
+            var query = db.Exams
+                .AsNoTracking()
+                .Where(e => e.SectionId == sectionId && e.Title.ToLower() == normalizedTitle);
+
+            if (actorRole == "Student")
+            {
+                bool isEnrolled = await db.Enrollments.AnyAsync(e =>
+                    e.StudentId == actorUserId &&
+                    e.SectionId == sectionId &&
+                    e.IsActive);
+
+                if (!isEnrolled)
+                    throw new UnauthorizedAccessException("You are not actively enrolled in this section.");
+
+                query = query.Where(e => e.Status == ExamStatus.Published || e.Status == ExamStatus.Closed);
+            }
+
+            var exam = await query.FirstOrDefaultAsync();
             return exam == null ? null : MapToDisplayDto(exam);
         }
-        public async Task<IEnumerable<DisplayExamDto>> GetAllExamsAsync(bool onlyVisible = false)
+
+        public async Task<IEnumerable<DisplayExamDto>> GetAllExamsAsync(bool onlyVisible, int actorUserId, string actorRole)
         {
             var query = db.Exams.AsNoTracking().AsQueryable();
+
+            if (actorRole == "Instructor")
+            {
+                query = query.Where(e => e.Section != null && e.Section.InstructorId == actorUserId);
+            }
+            else if (actorRole == "Student")
+            {
+                onlyVisible = true;
+                query = query.Where(e => db.Enrollments.Any(en =>
+                    en.StudentId == actorUserId &&
+                    en.SectionId == e.SectionId &&
+                    en.IsActive));
+            }
 
             if (onlyVisible)
             {
@@ -113,17 +160,62 @@ namespace CodeCampus.API.Services
 
             return exams.Select(MapToDisplayDto);
         }
-        public async Task<DisplayExamDto?> GetExamByIdAsync(int examId)
+
+        public async Task<DisplayExamDto?> GetExamByIdAsync(int examId, int actorUserId, string actorRole)
         {
             var exam = await db.Exams
                 .AsNoTracking()
+                .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == examId);
 
-            return exam == null ? null : MapToDisplayDto(exam);
+            if (exam == null)
+                return null;
+
+            if (actorRole == "Instructor" && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only view exams in your own sections.");
+
+            if (actorRole == "Student")
+            {
+                bool isEnrolled = await db.Enrollments.AnyAsync(e =>
+                    e.StudentId == actorUserId &&
+                    e.SectionId == exam.SectionId &&
+                    e.IsActive);
+
+                if (!isEnrolled)
+                    throw new UnauthorizedAccessException("You are not actively enrolled in this exam's section.");
+
+                if (!exam.IsVisibleToStudents)
+                    return null;
+            }
+
+            return MapToDisplayDto(exam);
         }
 
-        public async Task<IEnumerable<DisplayExamDto>> GetExamsBySectionIdAsync(int sectionId, bool onlyVisible = false)
+        public async Task<IEnumerable<DisplayExamDto>> GetExamsBySectionIdAsync(int sectionId, bool onlyVisible, int actorUserId, string actorRole)
         {
+            var section = await db.Sections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == sectionId);
+
+            if (section == null)
+                throw new KeyNotFoundException($"Section with ID '{sectionId}' was not found.");
+
+            if (actorRole == "Instructor" && section.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only view exams in your own sections.");
+
+            if (actorRole == "Student")
+            {
+                bool isEnrolled = await db.Enrollments.AnyAsync(e =>
+                    e.StudentId == actorUserId &&
+                    e.SectionId == sectionId &&
+                    e.IsActive);
+
+                if (!isEnrolled)
+                    throw new UnauthorizedAccessException("You are not actively enrolled in this section.");
+
+                onlyVisible = true;
+            }
+
             var query = db.Exams
                 .AsNoTracking()
                 .Where(e => e.SectionId == sectionId);
@@ -140,14 +232,18 @@ namespace CodeCampus.API.Services
             return exams.Select(MapToDisplayDto);
         }
 
-        public async Task<bool> PublishExamAsync(int examId)
+        public async Task<bool> PublishExamAsync(int examId, int actorUserId, bool isAdmin)
         {
             var exam = await db.Exams
                 .Include(e => e.Questions)
+                .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == examId);
 
             if (exam == null)
                 return false;
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only publish exams in your own sections.");
 
             if (!exam.Questions.Any())
                 throw new InvalidOperationException("Cannot publish an exam with no questions.");
@@ -157,26 +253,36 @@ namespace CodeCampus.API.Services
             return true;
         }
 
-        public async Task<bool> CloseExamAsync(int examId)
+        public async Task<bool> CloseExamAsync(int examId, int actorUserId, bool isAdmin)
         {
-            var exam = await db.Exams.FirstOrDefaultAsync(e => e.Id == examId);
+            var exam = await db.Exams
+                .Include(e => e.Section)
+                .FirstOrDefaultAsync(e => e.Id == examId);
+
             if (exam == null)
                 return false;
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only close exams in your own sections.");
 
             exam.Close();
             await db.SaveChangesAsync();
             return true;
         }
 
-        public async Task<bool> DeleteExamAsync(int examId)
+        public async Task<bool> DeleteExamAsync(int examId, int actorUserId, bool isAdmin)
         {
             var exam = await db.Exams
                 .Include(e => e.Attempts)
                 .Include(e => e.Questions)
+                .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == examId);
 
             if (exam == null)
                 return false;
+
+            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
+                throw new UnauthorizedAccessException("You can only delete exams in your own sections.");
 
             if (exam.Status != ExamStatus.Draft)
                 throw new InvalidOperationException("Only draft exams can be deleted.");
