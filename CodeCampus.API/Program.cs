@@ -5,6 +5,7 @@ using System.Threading.RateLimiting;
 using CodeCampus.API.Middleware;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -21,18 +22,34 @@ namespace webapi_new
             // Add services to the container.
             builder.Services.AddControllers();
 
+            // Forwarded Headers (آمن خلف Reverse Proxy محلي؛ لا يقبل تزوير الرؤوس من الإنترنت)
+            builder.Services.Configure<ForwardedHeadersOptions>(options =>
+            {
+                options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+            });
+
             // CORS
+            var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>();
             builder.Services.AddCors(options =>
             {
-                options.AddPolicy("AllowAll", policy =>
+                options.AddPolicy("FrontendPolicy", policy =>
                 {
-                    policy.AllowAnyOrigin()
-                          .AllowAnyMethod()
-                          .AllowAnyHeader();
+                    if (builder.Environment.IsDevelopment() && (allowedOrigins == null || allowedOrigins.Length == 0))
+                    {
+                        policy.AllowAnyOrigin()
+                              .AllowAnyMethod()
+                              .AllowAnyHeader();
+                    }
+                    else if (allowedOrigins is { Length: > 0 })
+                    {
+                        policy.WithOrigins(allowedOrigins)
+                              .AllowAnyMethod()
+                              .AllowAnyHeader();
+                    }
                 });
             });
 
-            // Rate Limiting for Auth endpoints
+            // Rate Limiting
             builder.Services.AddRateLimiter(options =>
             {
                 options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -62,7 +79,6 @@ namespace webapi_new
                     }, cancellationToken);
                 };
 
-                // login & setup-first-admin: 5 طلبات في الدقيقة لكل IP (Fixed Window)
                 options.AddPolicy("AuthLoginPolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: GetClientIp(httpContext),
@@ -74,7 +90,6 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // verify-2fa & confirm-email: 5 طلبات في الدقيقة لكل IP (Sliding Window)
                 options.AddPolicy("AuthVerify2faPolicy", httpContext =>
                     RateLimitPartition.GetSlidingWindowLimiter(
                         partitionKey: GetClientIp(httpContext),
@@ -87,7 +102,6 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // resend-verification: 3 طلبات كل 5 دقائق لكل IP
                 options.AddPolicy("AuthResendVerificationPolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: GetClientIp(httpContext),
@@ -99,7 +113,6 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // forgot-password: 3 طلبات كل 5 دقائق لكل IP
                 options.AddPolicy("AuthForgotPasswordPolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: GetClientIp(httpContext),
@@ -111,7 +124,6 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // reset-password: 5 طلبات في الدقيقة لكل IP (Sliding Window)
                 options.AddPolicy("AuthResetPasswordPolicy", httpContext =>
                     RateLimitPartition.GetSlidingWindowLimiter(
                         partitionKey: GetClientIp(httpContext),
@@ -124,7 +136,6 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // change-password: 5 طلبات في الدقيقة لكل مستخدم (UserId) أو IP كاحتياط
                 options.AddPolicy("AuthChangePasswordPolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: GetUserOrIpKey(httpContext),
@@ -136,13 +147,23 @@ namespace webapi_new
                             AutoReplenishment = true
                         }));
 
-                // me: 30 طلباً في الدقيقة لكل مستخدم
                 options.AddPolicy("AuthMePolicy", httpContext =>
                     RateLimitPartition.GetFixedWindowLimiter(
                         partitionKey: GetUserOrIpKey(httpContext),
                         factory: _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 30,
+                            Window = TimeSpan.FromMinutes(1),
+                            QueueLimit = 0,
+                            AutoReplenishment = true
+                        }));
+
+                options.AddPolicy("JoinSectionPolicy", httpContext =>
+                    RateLimitPartition.GetFixedWindowLimiter(
+                        partitionKey: GetUserOrIpKey(httpContext),
+                        factory: _ => new FixedWindowRateLimiterOptions
+                        {
+                            PermitLimit = 10,
                             Window = TimeSpan.FromMinutes(1),
                             QueueLimit = 0,
                             AutoReplenishment = true
@@ -185,7 +206,7 @@ namespace webapi_new
                     new MySqlServerVersion(new Version(8, 2, 12))
                 ));
 
-            // JWT Authentication
+            // JWT Authentication + Instant Revocation Check
             var jwtKey = builder.Configuration["Jwt:Key"];
             if (string.IsNullOrWhiteSpace(jwtKey) || Encoding.UTF8.GetByteCount(jwtKey) < 32)
                 throw new InvalidOperationException("JWT Key must be configured and at least 32 bytes long.");
@@ -203,6 +224,34 @@ namespace webapi_new
                         ValidAudience = builder.Configuration["Jwt:Audience"],
                         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
                     };
+
+                    options.Events = new JwtBearerEvents
+                    {
+                        OnTokenValidated = async context =>
+                        {
+                            var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+                            var tokenVersionClaim = context.Principal?.FindFirstValue("tv");
+
+                            if (!int.TryParse(userIdClaim, out int userId) ||
+                                !int.TryParse(tokenVersionClaim, out int tokenVersion))
+                            {
+                                context.Fail("Invalid token claims.");
+                                return;
+                            }
+
+                            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+                            var userState = await db.Users
+                                .AsNoTracking()
+                                .Where(u => u.Id == userId)
+                                .Select(u => new { u.IsActive, u.TokenVersion })
+                                .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+
+                            if (userState == null || !userState.IsActive || userState.TokenVersion != tokenVersion)
+                            {
+                                context.Fail("Token has been revoked or account is inactive.");
+                            }
+                        }
+                    };
                 });
 
             // Services
@@ -219,10 +268,9 @@ namespace webapi_new
 
             var app = builder.Build();
 
-            // 1. Global Exception Handling أولاً ليلتقط أخطاء جميع الـ Middlewares والـ Controllers
             app.UseMiddleware<GlobalExceptionMiddleware>();
+            app.UseForwardedHeaders();
 
-            // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
             {
                 app.UseSwagger();
@@ -231,13 +279,10 @@ namespace webapi_new
 
             app.UseHttpsRedirection();
 
-            // 2. Routing صريح لدعم [EnableRateLimiting]
             app.UseRouting();
 
-            // 3. CORS قبل Authentication و RateLimiter
-            app.UseCors("AllowAll");
+            app.UseCors("FrontendPolicy");
 
-            // 4. Authentication قبل RateLimiter لقراءة UserId في السياسات المحمية
             app.UseAuthentication();
             app.UseRateLimiter();
             app.UseAuthorization();

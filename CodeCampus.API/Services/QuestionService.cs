@@ -52,7 +52,7 @@ namespace CodeCampus.API.Services
                     dto.QuestionText,
                     dto.Marks,
                     dto.ProgrammingLanguage ?? throw new ArgumentException("ProgrammingLanguage is required for coding questions."),
-                    dto.CorrectAnswer ?? string.Empty,
+                    string.IsNullOrWhiteSpace(dto.CorrectAnswer) ? null : dto.CorrectAnswer.Trim(),
                     dto.StarterCode),
 
                 _ => throw new ArgumentException("Invalid question type.")

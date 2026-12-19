@@ -1,5 +1,6 @@
-﻿using CodeCampus.API.Models_Users;
-using System.ComponentModel.DataAnnotations.Schema;
+﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.Security.Cryptography;
+using CodeCampus.API.Models_Users;
 
 namespace CodeCampus.API.Models
 {
@@ -129,7 +130,12 @@ namespace CodeCampus.API.Models
 
         private static string GenerateJoinCode()
         {
-            return Guid.NewGuid().ToString("N").Substring(0, 6).ToUpper();
+            const string chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            return string.Create(8, chars, (span, alphabet) =>
+            {
+                for (int i = 0; i < span.Length; i++)
+                    span[i] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
+            });
         }
         //علاقة الشعبة بالتسجيل
         public ICollection<Enrollment> Enrollments { get; set; }

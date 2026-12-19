@@ -2,6 +2,7 @@
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CodeCampus.API.Controllers
 {
@@ -77,6 +78,7 @@ namespace CodeCampus.API.Controllers
 
         // الطالب ينضم للشعبة بكود الانضمام فقط (StudentId من التوكن)
         [Authorize(Roles = "Student")]
+        [EnableRateLimiting("JoinSectionPolicy")]
         [HttpPost("join")]
         public async Task<IActionResult> EnrollByJoinCode([FromBody] EnrollByJoinCodeDto enrollDto)
         {

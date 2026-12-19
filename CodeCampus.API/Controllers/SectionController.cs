@@ -2,6 +2,7 @@
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CodeCampus.API.Controllers
 {
@@ -31,6 +32,7 @@ namespace CodeCampus.API.Controllers
             return Ok(section);
         }
 
+        [EnableRateLimiting("JoinSectionPolicy")]
         [HttpGet("join/{joinCode}")]
         public async Task<IActionResult> GetSectionByJoinCode(string joinCode)
         {

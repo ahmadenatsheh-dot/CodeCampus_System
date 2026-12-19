@@ -28,6 +28,7 @@ namespace CodeCampus.API.Models
             this.IsActive = false;
             this.IsEmailConfirmed = false;
             this.TwoFactorEnabled = true;
+            this.TokenVersion = 1;
             this.Role = role;
         }
 
@@ -49,8 +50,8 @@ namespace CodeCampus.API.Models
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Full name cannot be empty.");
-                string cleanName = value.Trim().ToLower();
-                fullName = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(cleanName);
+                string cleanName = value.Trim().ToLowerInvariant();
+                fullName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(cleanName);
             }
         }
 
@@ -62,7 +63,7 @@ namespace CodeCampus.API.Models
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Email cannot be empty.");
 
-                string trimmedEmail = value.Trim().ToLower();
+                string trimmedEmail = value.Trim().ToLowerInvariant();
 
                 if (!MailAddress.TryCreate(trimmedEmail, out _) || !trimmedEmail.Contains('.'))
                     throw new ArgumentException("Invalid email format.");
@@ -100,10 +101,14 @@ namespace CodeCampus.API.Models
             protected set { role = value; }
         }
 
+        // JWT Revocation
+        public int TokenVersion { get; private set; } = 1;
+
         // Email Confirmation
         public bool IsEmailConfirmed { get; private set; }
         public string? EmailVerificationCodeHash { get; private set; }
         public DateTime? EmailVerificationCodeExpiresAt { get; private set; }
+        public int EmailVerificationFailedAttempts { get; private set; }
 
         // Two-Factor Authentication (2FA)
         public bool TwoFactorEnabled { get; private set; } = true;
@@ -130,21 +135,44 @@ namespace CodeCampus.API.Models
             PasswordHash = newPasswordHash;
         }
 
+        public void IncrementTokenVersion() => TokenVersion++;
+
         public void Activate() => this.IsActive = true;
-        public void Deactivate() => this.IsActive = false;
+
+        public void Deactivate()
+        {
+            this.IsActive = false;
+            this.IncrementTokenVersion();
+        }
 
         public void SetEmailVerificationCode(string codeHash, DateTime expiresAt)
         {
             this.EmailVerificationCodeHash = codeHash;
             this.EmailVerificationCodeExpiresAt = expiresAt;
+            this.EmailVerificationFailedAttempts = 0;
+        }
+
+        public void RecordFailedEmailVerificationAttempt(int maxAttempts = 5)
+        {
+            this.EmailVerificationFailedAttempts++;
+            if (this.EmailVerificationFailedAttempts >= maxAttempts)
+            {
+                this.ClearEmailVerificationCode();
+            }
+        }
+
+        public void ClearEmailVerificationCode()
+        {
+            this.EmailVerificationCodeHash = null;
+            this.EmailVerificationCodeExpiresAt = null;
+            this.EmailVerificationFailedAttempts = 0;
         }
 
         public void ConfirmEmail()
         {
             this.IsEmailConfirmed = true;
             this.IsActive = true;
-            this.EmailVerificationCodeHash = null;
-            this.EmailVerificationCodeExpiresAt = null;
+            this.ClearEmailVerificationCode();
         }
 
         public void SetTwoFactorCode(string codeHash, DateTime expiresAt)
@@ -166,6 +194,7 @@ namespace CodeCampus.API.Models
             {
                 this.LockoutEnd = DateTime.UtcNow.AddMinutes(lockoutMinutes);
                 this.FailedLoginAttempts = 0;
+                this.ClearTwoFactorCode();
             }
         }
 

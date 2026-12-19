@@ -2,8 +2,7 @@
 using CodeCampus.API.Models_Users;
 using CodeCampus.API.QuestionModels;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata.Internal;
-//using webapi_new.Models;
+
 namespace webapi_new
 {
     public class AppDbContext : DbContext
@@ -11,29 +10,43 @@ namespace webapi_new
         public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
         {
         }
-        /*protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-        {
-            string connectionString = "server = localhost; database = codecampus; user = root; password = ;";
-            optionsBuilder.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 2, 12)));
-        }*/
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<Course>().HasIndex(c => c.CourseCode).IsUnique();
 
             modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
+            modelBuilder.Entity<User>().Property(u => u.TokenVersion).HasDefaultValue(1);
 
             modelBuilder.Entity<Student>().HasIndex(s => s.StudentNumber).IsUnique();
 
             modelBuilder.Entity<Section>().HasIndex(s => s.JoinCode).IsUnique();
+            modelBuilder.Entity<Section>()
+                .HasIndex(s => new { s.CourseId, s.SemesterId, s.SectionNumber })
+                .IsUnique();
 
-            modelBuilder.Entity<Enrollment>().HasIndex(e => new { e.StudentId, e.SectionId }).IsUnique();
+            modelBuilder.Entity<Enrollment>()
+                .HasIndex(e => new { e.StudentId, e.SectionId })
+                .IsUnique();
+
+            modelBuilder.Entity<Exam>().Property(e => e.Title).HasMaxLength(150);
+            modelBuilder.Entity<Exam>()
+                .HasIndex(e => new { e.SectionId, e.Title })
+                .IsUnique();
 
             modelBuilder.Entity<ExamAttempt>()
-               .HasOne(e => e.Exam)
-               .WithMany(e => e.Attempts)
-               .HasForeignKey(e => e.ExamId)
-               .OnDelete(DeleteBehavior.Restrict);
+                .HasIndex(a => new { a.ExamId, a.StudentId, a.AttemptNumber })
+                .IsUnique();
+
+            modelBuilder.Entity<StudentAnswer>()
+                .HasIndex(sa => new { sa.ExamAttemptId, sa.QuestionId })
+                .IsUnique();
+
+            modelBuilder.Entity<ExamAttempt>()
+                .HasOne(e => e.Exam)
+                .WithMany(e => e.Attempts)
+                .HasForeignKey(e => e.ExamId)
+                .OnDelete(DeleteBehavior.Restrict);
 
             modelBuilder.Entity<Question>()
                 .HasOne(q => q.Exam)
@@ -70,6 +83,7 @@ namespace webapi_new
                 .WithMany(c => c.Sections)
                 .HasForeignKey(s => s.CourseId)
                 .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<Enrollment>()
                 .HasOne(e => e.Student)
                 .WithMany(s => s.Enrollments)
@@ -87,6 +101,7 @@ namespace webapi_new
                 .WithMany(s => s.Sections)
                 .HasForeignKey(s => s.SemesterId)
                 .OnDelete(DeleteBehavior.Restrict);
+
             modelBuilder.Entity<Section>()
                 .HasOne(s => s.Instructor)
                 .WithMany(i => i.Sections)
@@ -109,6 +124,5 @@ namespace webapi_new
         public DbSet<CodingQuestion> CodingQuestions { get; set; }
         public DbSet<Semester> Semesters { get; set; }
         public DbSet<Instructor> Instructors { get; set; }
-
     }
 }

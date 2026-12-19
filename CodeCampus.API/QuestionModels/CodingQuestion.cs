@@ -17,7 +17,7 @@ namespace CodeCampus.API.QuestionModels
             string questionText,
             double marks,
             string programmingLanguage,
-            string correctAnswer,
+            string? correctAnswer = null,
             string? starterCode = null)
             : base(examId, questionText, QuestionType.Coding, marks, null, correctAnswer)
         {

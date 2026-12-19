@@ -148,13 +148,16 @@ namespace CodeCampus.API.Services
             if (section == null)
                 return null;
 
+            if (actorRole == "Student" && !section.IsActive)
+                return null;
+
             bool includeJoinCode = actorRole == "Admin" || section.InstructorId == actorUserId;
             return MapToDisplayDto(section, includeJoinCode);
         }
 
         public async Task<DisplaySectionDto?> GetSectionByJoinCodeAsync(string joinCode, int actorUserId, string actorRole)
         {
-            string normalizedCode = joinCode.Trim();
+            string normalizedCode = joinCode.Trim().ToUpperInvariant();
             var section = await db.Sections
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.JoinCode == normalizedCode);

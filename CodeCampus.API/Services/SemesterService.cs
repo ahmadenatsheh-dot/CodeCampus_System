@@ -1,4 +1,5 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Data;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
 using webapi_new;
@@ -16,6 +17,8 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplaySemesterDto> CreateCurrentSemesterAsync()
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
             var newSemester = Semester.CreateCurrent();
 
             bool alreadyExists = await db.Semesters.AnyAsync(s =>
@@ -34,6 +37,7 @@ namespace CodeCampus.API.Services
 
             db.Semesters.Add(newSemester);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return MapToDisplayDto(newSemester);
         }
@@ -72,6 +76,8 @@ namespace CodeCampus.API.Services
 
         public async Task<bool> ActivateSemesterAsync(int semesterId)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
             var semester = await db.Semesters.FirstOrDefaultAsync(s => s.Id == semesterId);
             if (semester == null)
                 return false;
@@ -88,6 +94,7 @@ namespace CodeCampus.API.Services
 
             semester.Activate();
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
             return true;
         }
 

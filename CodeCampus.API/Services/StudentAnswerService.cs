@@ -1,4 +1,5 @@
 ﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
 using webapi_new;
@@ -16,12 +17,18 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayStudentAnswerDto> SaveOrUpdateAnswerAsync(int studentId, SubmitAnswerDto dto)
         {
-            var attempt = await db.ExamAttempts.FirstOrDefaultAsync(a => a.Id == dto.ExamAttemptId);
+            var attempt = await db.ExamAttempts
+                .Include(a => a.Exam)
+                .FirstOrDefaultAsync(a => a.Id == dto.ExamAttemptId);
+
             if (attempt == null)
                 throw new KeyNotFoundException($"ExamAttempt with ID '{dto.ExamAttemptId}' was not found.");
 
             if (attempt.StudentId != studentId)
                 throw new UnauthorizedAccessException("You can only submit answers for your own exam attempt.");
+
+            if (attempt.Exam == null || attempt.Exam.Status != ExamStatus.Published)
+                throw new InvalidOperationException("Cannot submit or modify answers because this exam is no longer open.");
 
             var question = await db.Questions.FirstOrDefaultAsync(q => q.Id == dto.QuestionId);
             if (question == null)
