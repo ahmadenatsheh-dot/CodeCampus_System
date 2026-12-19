@@ -92,6 +92,16 @@ namespace CodeCampus.API.Models
 
             this.isActive = true;
         }
+        public void TransferToSection(int newSectionId)
+        {
+            if (newSectionId <= 0)
+                throw new ArgumentOutOfRangeException(nameof(newSectionId), "Section ID must be greater than 0.");
+
+            if (this.sectionId == newSectionId)
+                return;
+
+            this.SectionId = newSectionId;
+        }
         /*//علاقة التسجيل بالطالب
         [ForeignKey(nameof(StudentId))]
         public Student? Student { get; private set; }*/

@@ -11,12 +11,11 @@ namespace CodeCampus.API.Models
             this.Role = UserRole.Student;
         }
 
-        public Student(string fullName, string email, string studentNumber)
-            : base(fullName, email, UserRole.Student)
+        public Student(string fullName, string email, string passwordHash, string studentNumber)
+        : base(fullName, email, passwordHash, UserRole.Student)
         {
             this.StudentNumber = studentNumber;
         }
-
         public string StudentNumber
         {
             get { return studentNumber; }

@@ -1,0 +1,181 @@
+﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.Models;
+using Microsoft.EntityFrameworkCore;
+using webapi_new;
+
+namespace CodeCampus.API.Services
+{
+    public class SectionService : ISectionService
+    {
+        private readonly AppDbContext db;
+
+        public SectionService(AppDbContext db)
+        {
+            this.db = db;
+        }
+
+        public async Task<DisplaySectionDto> CreateSectionAsync(CreateSectionDto createSectionDto)
+        {
+            bool courseExists = await db.Courses.AnyAsync(c => c.Id == createSectionDto.CourseId);
+            if (!courseExists)
+                throw new KeyNotFoundException($"Course with ID '{createSectionDto.CourseId}' was not found.");
+
+            bool semesterExists = await db.Semesters.AnyAsync(s => s.Id == createSectionDto.SemesterId);
+            if (!semesterExists)
+                throw new KeyNotFoundException($"Semester with ID '{createSectionDto.SemesterId}' was not found.");
+
+            bool instructorExists = await db.Instructors.AnyAsync(i => i.Id == createSectionDto.InstructorId);
+            if (!instructorExists)
+                throw new KeyNotFoundException($"Instructor with ID '{createSectionDto.InstructorId}' was not found.");
+
+            bool sectionExists = await db.Sections.AnyAsync(s =>
+                s.SectionNumber == createSectionDto.SectionNumber &&
+                s.CourseId == createSectionDto.CourseId &&
+                s.SemesterId == createSectionDto.SemesterId);
+
+            if (sectionExists)
+                throw new InvalidOperationException("Section already exists for this course and semester.");
+
+            var section = new Section(
+                createSectionDto.CourseId,
+                createSectionDto.SemesterId,
+                createSectionDto.InstructorId,
+                createSectionDto.SectionNumber,
+                createSectionDto.MaxCapacity
+            );
+
+            db.Sections.Add(section);
+            await db.SaveChangesAsync();
+
+            return MapToDisplayDto(section);
+        }
+
+        public async Task<DisplaySectionDto?> UpdateSectionAsync(int sectionId, UpdateSectionDto updateSectionDto)
+        {
+            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == sectionId);
+            if (section == null)
+                return null;
+
+            bool numberExists = await db.Sections.AnyAsync(s =>
+                s.Id != sectionId &&
+                s.CourseId == section.CourseId &&
+                s.SemesterId == section.SemesterId &&
+                s.SectionNumber == updateSectionDto.SectionNumber);
+
+            if (numberExists)
+                throw new InvalidOperationException($"Section number '{updateSectionDto.SectionNumber}' already exists for this course and semester.");
+
+            section.SectionNumber = updateSectionDto.SectionNumber;
+            section.MaxCapacity = updateSectionDto.MaxCapacity;
+
+            await db.SaveChangesAsync();
+            return MapToDisplayDto(section);
+        }
+
+        public async Task<bool> ActivateSectionAsync(int sectionId)
+        {
+            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == sectionId);
+            if (section == null)
+                return false;
+
+            section.IsActive = true;
+            await db.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<bool> DeactivateSectionAsync(int sectionId)
+        {
+            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == sectionId);
+            if (section == null)
+                return false;
+
+            section.IsActive = false;
+            await db.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<bool> DeleteSectionAsync(int sectionId)
+        {
+            var section = await db.Sections.FirstOrDefaultAsync(s => s.Id == sectionId);
+            if (section == null)
+                return false;
+
+            bool hasEnrollments = await db.Enrollments.AnyAsync(e => e.SectionId == sectionId);
+            if (hasEnrollments)
+                throw new InvalidOperationException("Cannot delete a section that has enrolled students.");
+
+            bool hasExams = await db.Exams.AnyAsync(e => e.SectionId == sectionId);
+            if (hasExams)
+                throw new InvalidOperationException("Cannot delete a section that has associated exams.");
+
+            db.Sections.Remove(section);
+            await db.SaveChangesAsync();
+            return true;
+        }
+
+        public async Task<DisplaySectionDto?> GetSectionByIdAsync(int sectionId)
+        {
+            var section = await db.Sections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.Id == sectionId);
+
+            return section == null ? null : MapToDisplayDto(section);
+        }
+
+        public async Task<DisplaySectionDto?> GetSectionByJoinCodeAsync(string joinCode)
+        {
+            string normalizedCode = joinCode.Trim();
+            var section = await db.Sections
+                .AsNoTracking()
+                .FirstOrDefaultAsync(s => s.JoinCode == normalizedCode);
+
+            return section == null ? null : MapToDisplayDto(section);
+        }
+
+        public async Task<IEnumerable<DisplaySectionDto>> GetSectionsByCourseIdAsync(int courseId, bool onlyActive = false)
+        {
+            var sections = await db.Sections
+                .AsNoTracking()
+                .Where(s => s.CourseId == courseId && (!onlyActive || s.IsActive))
+                .ToListAsync();
+
+            return sections.Select(MapToDisplayDto);
+        }
+
+        public async Task<IEnumerable<DisplaySectionDto>> GetSectionsByInstructorIdAsync(int instructorId, bool onlyActive = false)
+        {
+            var sections = await db.Sections
+                .AsNoTracking()
+                .Where(s => s.InstructorId == instructorId && (!onlyActive || s.IsActive))
+                .ToListAsync();
+
+            return sections.Select(MapToDisplayDto);
+        }
+
+        public async Task<IEnumerable<DisplaySectionDto>> GetSectionsBySemesterIdAsync(int semesterId, bool onlyActive = false)
+        {
+            var sections = await db.Sections
+                .AsNoTracking()
+                .Where(s => s.SemesterId == semesterId && (!onlyActive || s.IsActive))
+                .ToListAsync();
+
+            return sections.Select(MapToDisplayDto);
+        }
+
+        private static DisplaySectionDto MapToDisplayDto(Section section)
+        {
+            return new DisplaySectionDto
+            {
+                Id = section.Id,
+                CourseId = section.CourseId,
+                SemesterId = section.SemesterId,
+                InstructorId = section.InstructorId,
+                SectionNumber = section.SectionNumber,
+                MaxCapacity = section.MaxCapacity,
+                JoinCode = section.JoinCode,
+                IsActive = section.IsActive,
+                CreatedAt = section.CreatedAt
+            };
+        }
+    }
+}

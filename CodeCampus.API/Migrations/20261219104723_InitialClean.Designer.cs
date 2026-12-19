@@ -12,8 +12,8 @@ using webapi_new;
 namespace CodeCampus.API.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261123162506_InitialCreate")]
-    partial class InitialCreate
+    [Migration("20261219104723_InitialClean")]
+    partial class InitialClean
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -35,7 +35,7 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("CourseCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("CourseDescription")
                         .HasColumnType("longtext");
@@ -51,6 +51,9 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CourseCode")
+                        .IsUnique();
 
                     b.ToTable("Courses");
                 });
@@ -79,7 +82,8 @@ namespace CodeCampus.API.Migrations
 
                     b.HasIndex("SectionId");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("StudentId", "SectionId")
+                        .IsUnique();
 
                     b.ToTable("Enrollments");
                 });
@@ -228,12 +232,15 @@ namespace CodeCampus.API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int>("InstructorId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<string>("JoinCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<int?>("MaxCapacity")
                         .HasColumnType("int");
@@ -247,6 +254,11 @@ namespace CodeCampus.API.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CourseId");
+
+                    b.HasIndex("InstructorId");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
 
                     b.HasIndex("SemesterId");
 
@@ -323,12 +335,12 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("Discriminator")
                         .IsRequired()
-                        .HasMaxLength(8)
-                        .HasColumnType("varchar(8)");
+                        .HasMaxLength(13)
+                        .HasColumnType("varchar(13)");
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -337,10 +349,17 @@ namespace CodeCampus.API.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<int>("Role")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.ToTable("Users");
 
@@ -383,7 +402,10 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("StudentNumber")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
+
+                    b.HasIndex("StudentNumber")
+                        .IsUnique();
 
                     b.HasDiscriminator().HasValue("Student");
                 });
@@ -393,6 +415,13 @@ namespace CodeCampus.API.Migrations
                     b.HasBaseType("CodeCampus.API.Models.User");
 
                     b.HasDiscriminator().HasValue("Admin");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models_Users.Instructor", b =>
+                {
+                    b.HasBaseType("CodeCampus.API.Models.User");
+
+                    b.HasDiscriminator().HasValue("Instructor");
                 });
 
             modelBuilder.Entity("CodeCampus.API.Models.Enrollment", b =>
@@ -463,6 +492,12 @@ namespace CodeCampus.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("CodeCampus.API.Models_Users.Instructor", "Instructor")
+                        .WithMany("Sections")
+                        .HasForeignKey("InstructorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("CodeCampus.API.Models.Semester", "Semester")
                         .WithMany("Sections")
                         .HasForeignKey("SemesterId")
@@ -470,6 +505,8 @@ namespace CodeCampus.API.Migrations
                         .IsRequired();
 
                     b.Navigation("Course");
+
+                    b.Navigation("Instructor");
 
                     b.Navigation("Semester");
                 });
@@ -532,6 +569,11 @@ namespace CodeCampus.API.Migrations
                     b.Navigation("Enrollments");
 
                     b.Navigation("ExamAttempts");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models_Users.Instructor", b =>
+                {
+                    b.Navigation("Sections");
                 });
 #pragma warning restore 612, 618
         }

@@ -32,7 +32,7 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("CourseCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("CourseDescription")
                         .HasColumnType("longtext");
@@ -48,6 +48,9 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("CourseCode")
+                        .IsUnique();
 
                     b.ToTable("Courses");
                 });
@@ -76,7 +79,8 @@ namespace CodeCampus.API.Migrations
 
                     b.HasIndex("SectionId");
 
-                    b.HasIndex("StudentId");
+                    b.HasIndex("StudentId", "SectionId")
+                        .IsUnique();
 
                     b.ToTable("Enrollments");
                 });
@@ -233,7 +237,7 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("JoinCode")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<int?>("MaxCapacity")
                         .HasColumnType("int");
@@ -249,6 +253,9 @@ namespace CodeCampus.API.Migrations
                     b.HasIndex("CourseId");
 
                     b.HasIndex("InstructorId");
+
+                    b.HasIndex("JoinCode")
+                        .IsUnique();
 
                     b.HasIndex("SemesterId");
 
@@ -330,7 +337,7 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("Email")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
 
                     b.Property<string>("FullName")
                         .IsRequired()
@@ -339,10 +346,17 @@ namespace CodeCampus.API.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
                     b.Property<int>("Role")
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
 
                     b.ToTable("Users");
 
@@ -385,7 +399,10 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("StudentNumber")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasColumnType("varchar(255)");
+
+                    b.HasIndex("StudentNumber")
+                        .IsUnique();
 
                     b.HasDiscriminator().HasValue("Student");
                 });

@@ -9,24 +9,38 @@ namespace CodeCampus.API.Models
     {
         private int id;
         private string fullName = string.Empty;
-        [EmailAddress]
+       
         private string email = string.Empty;
         private DateTime createdAt;
         private bool isActive;
         private UserRole role;
-
+        private string passwordHash = string.Empty;
         protected User()
         {
             
         }
 
-        protected User(string fullName, string email, UserRole role)
+        protected User(string fullName, string email, string passwordHash, UserRole role)
         {
             this.FullName = fullName;
             this.Email = email;
+            this.SetPasswordHash(passwordHash);
             this.CreatedAt = DateTime.UtcNow;
             this.IsActive = false;
             this.Role = role;
+        }
+
+        public string PasswordHash
+        {
+            get { return passwordHash; }
+            private set { passwordHash = value; }
+        }
+
+        public void SetPasswordHash(string hash)
+        {
+            if (string.IsNullOrWhiteSpace(hash))
+                throw new ArgumentException("Password hash cannot be empty.");
+            this.passwordHash = hash;
         }
 
         public void Activate()

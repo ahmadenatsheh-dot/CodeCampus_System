@@ -8,9 +8,10 @@ namespace CodeCampus.API.Models_Users
         {
             this.Role = UserRole.Admin;
         }
-        public Admin(string fullName, string email)
-             : base(fullName, email, UserRole.Admin)
+        public Admin(string fullName, string email, string passwordHash, string studentNumber)
+        : base(fullName, email, passwordHash, UserRole.Student)
         {
+           
         }
     }
 }
