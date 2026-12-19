@@ -43,12 +43,12 @@ namespace CodeCampus.API.Controllers
 
         [Authorize(Roles = "Student")]
         [HttpPost("{attemptId:int}/violation")]
-        public async Task<IActionResult> RecordViolation(int attemptId)
+        public async Task<IActionResult> RecordViolation(int attemptId, [FromBody] RecordViolationDto dto)
         {
             if (!TryGetCurrentUserId(out int studentId))
                 return Unauthorized(new { message = "Invalid user identity in token." });
 
-            var attempt = await attemptService.RecordViolationAsync(attemptId, studentId);
+            var attempt = await attemptService.RecordViolationAsync(attemptId, studentId, dto.Type);
             if (attempt == null)
                 return NotFound(new { message = $"Attempt with ID '{attemptId}' was not found." });
 

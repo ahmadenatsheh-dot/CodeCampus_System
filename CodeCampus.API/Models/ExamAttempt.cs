@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations.Schema;
+using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.Models
 {
@@ -14,6 +15,9 @@ namespace CodeCampus.API.Models
         private double? totalScore;
         private bool isSubmitted;
         private int violationCount;
+        private int screenshotViolations;
+        private int copyPasteViolations;
+        private int tabExitViolations;
         private int? maxAllowedViolations;
 
         private ExamAttempt()
@@ -47,6 +51,9 @@ namespace CodeCampus.API.Models
 
             this.IsSubmitted = false;
             this.ViolationCount = 0;
+            this.ScreenshotViolations = 0;
+            this.CopyPasteViolations = 0;
+            this.TabExitViolations = 0;
             this.MaxAllowedViolations = exam.MaxAllowedViolations;
         }
 
@@ -132,6 +139,24 @@ namespace CodeCampus.API.Models
             private set { violationCount = value; }
         }
 
+        public int ScreenshotViolations
+        {
+            get { return screenshotViolations; }
+            private set { screenshotViolations = value; }
+        }
+
+        public int CopyPasteViolations
+        {
+            get { return copyPasteViolations; }
+            private set { copyPasteViolations = value; }
+        }
+
+        public int TabExitViolations
+        {
+            get { return tabExitViolations; }
+            private set { tabExitViolations = value; }
+        }
+
         public int? MaxAllowedViolations
         {
             get { return maxAllowedViolations; }
@@ -142,8 +167,6 @@ namespace CodeCampus.API.Models
                 maxAllowedViolations = value;
             }
         }
-
-       
 
         [NotMapped]
         public bool IsTimeExpired => DateTime.UtcNow > expiresAt;
@@ -176,10 +199,26 @@ namespace CodeCampus.API.Models
             return answers != null && answers.Any() && answers.All(a => a.EarnedMarks.HasValue);
         }
 
-        public void RegisterViolation()
+        public void RegisterViolation(ViolationType type)
         {
             if (this.IsClosed)
                 return;
+
+            if (!Enum.IsDefined(typeof(ViolationType), type))
+                throw new ArgumentException("Invalid violation type.", nameof(type));
+
+            switch (type)
+            {
+                case ViolationType.Screenshot:
+                    this.ScreenshotViolations++;
+                    break;
+                case ViolationType.CopyPaste:
+                    this.CopyPasteViolations++;
+                    break;
+                case ViolationType.TabExit:
+                    this.TabExitViolations++;
+                    break;
+            }
 
             this.ViolationCount++;
 
@@ -188,6 +227,7 @@ namespace CodeCampus.API.Models
                 this.Submit(this.TotalScore ?? 0);
             }
         }
+
         [ForeignKey(nameof(ExamId))]
         public Exam? Exam { get; private set; }
         //علاقة  الاجابات بالتسليم 

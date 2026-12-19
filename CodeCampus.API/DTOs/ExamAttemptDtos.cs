@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.DTOs
 {
@@ -9,6 +10,13 @@ namespace CodeCampus.API.DTOs
 
         [Range(1, int.MaxValue)]
         public int StudentId { get; init; }
+    }
+
+    public record RecordViolationDto
+    {
+        [Required]
+        [EnumDataType(typeof(ViolationType), ErrorMessage = "Invalid violation type.")]
+        public ViolationType Type { get; init; }
     }
 
     public record DisplayExamAttemptDto
@@ -23,6 +31,9 @@ namespace CodeCampus.API.DTOs
         public double? TotalScore { get; init; }
         public bool IsSubmitted { get; init; }
         public int ViolationCount { get; init; }
+        public int ScreenshotViolations { get; init; }
+        public int CopyPasteViolations { get; init; }
+        public int TabExitViolations { get; init; }
         public int? MaxAllowedViolations { get; init; }
     }
 }

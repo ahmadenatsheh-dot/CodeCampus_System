@@ -37,6 +37,9 @@ namespace webapi_new
             modelBuilder.Entity<ExamAttempt>()
                 .HasIndex(a => new { a.ExamId, a.StudentId, a.AttemptNumber })
                 .IsUnique();
+            modelBuilder.Entity<ExamAttempt>().Property(a => a.ScreenshotViolations).HasDefaultValue(0);
+            modelBuilder.Entity<ExamAttempt>().Property(a => a.CopyPasteViolations).HasDefaultValue(0);
+            modelBuilder.Entity<ExamAttempt>().Property(a => a.TabExitViolations).HasDefaultValue(0);
 
             modelBuilder.Entity<StudentAnswer>()
                 .HasIndex(sa => new { sa.ExamAttemptId, sa.QuestionId })

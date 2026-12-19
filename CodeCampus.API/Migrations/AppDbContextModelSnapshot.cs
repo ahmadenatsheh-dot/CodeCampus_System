@@ -138,6 +138,11 @@ namespace CodeCampus.API.Migrations
                     b.Property<int>("AttemptNumber")
                         .HasColumnType("int");
 
+                    b.Property<int>("CopyPasteViolations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<int>("ExamId")
                         .HasColumnType("int");
 
@@ -150,6 +155,11 @@ namespace CodeCampus.API.Migrations
                     b.Property<int?>("MaxAllowedViolations")
                         .HasColumnType("int");
 
+                    b.Property<int>("ScreenshotViolations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("datetime(6)");
 
@@ -158,6 +168,11 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<DateTime?>("SubmittedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<int>("TabExitViolations")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
 
                     b.Property<double?>("TotalScore")
                         .HasColumnType("double");

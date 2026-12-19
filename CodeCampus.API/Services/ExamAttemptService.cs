@@ -1,5 +1,6 @@
 ﻿using CodeCampus.API.DTOs;
 using CodeCampus.API.Models;
+using CodeCampus.API.Roles;
 using Microsoft.EntityFrameworkCore;
 using webapi_new;
 
@@ -57,7 +58,7 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(attempt);
         }
 
-        public async Task<DisplayExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId)
+        public async Task<DisplayExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId, ViolationType type)
         {
             var attempt = await db.ExamAttempts.FirstOrDefaultAsync(a => a.Id == attemptId);
             if (attempt == null)
@@ -67,7 +68,7 @@ namespace CodeCampus.API.Services
                 throw new UnauthorizedAccessException("You are not authorized to modify this exam attempt.");
 
             bool wasSubmitted = attempt.IsSubmitted;
-            attempt.RegisterViolation();
+            attempt.RegisterViolation(type);
 
             if (!wasSubmitted && attempt.IsSubmitted)
             {
@@ -148,6 +149,9 @@ namespace CodeCampus.API.Services
             TotalScore = a.TotalScore,
             IsSubmitted = a.IsSubmitted,
             ViolationCount = a.ViolationCount,
+            ScreenshotViolations = a.ScreenshotViolations,
+            CopyPasteViolations = a.CopyPasteViolations,
+            TabExitViolations = a.TabExitViolations,
             MaxAllowedViolations = a.MaxAllowedViolations
         };
     }
