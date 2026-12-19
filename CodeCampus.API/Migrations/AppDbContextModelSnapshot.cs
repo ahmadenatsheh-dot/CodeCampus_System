@@ -116,11 +116,13 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("Title")
                         .IsRequired()
-                        .HasColumnType("longtext");
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SectionId");
+                    b.HasIndex("SectionId", "Title")
+                        .IsUnique();
 
                     b.ToTable("Exams");
                 });
@@ -165,9 +167,10 @@ namespace CodeCampus.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ExamId");
-
                     b.HasIndex("StudentId");
+
+                    b.HasIndex("ExamId", "StudentId", "AttemptNumber")
+                        .IsUnique();
 
                     b.ToTable("ExamAttempts");
                 });
@@ -250,14 +253,15 @@ namespace CodeCampus.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CourseId");
-
                     b.HasIndex("InstructorId");
 
                     b.HasIndex("JoinCode")
                         .IsUnique();
 
                     b.HasIndex("SemesterId");
+
+                    b.HasIndex("CourseId", "SemesterId", "SectionNumber")
+                        .IsUnique();
 
                     b.ToTable("Sections");
                 });
@@ -312,9 +316,10 @@ namespace CodeCampus.API.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ExamAttemptId");
-
                     b.HasIndex("QuestionId");
+
+                    b.HasIndex("ExamAttemptId", "QuestionId")
+                        .IsUnique();
 
                     b.ToTable("StudentAnswers");
                 });
@@ -344,6 +349,9 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<string>("EmailVerificationCodeHash")
                         .HasColumnType("longtext");
+
+                    b.Property<int>("EmailVerificationFailedAttempts")
+                        .HasColumnType("int");
 
                     b.Property<int>("FailedLoginAttempts")
                         .HasColumnType("int");
@@ -376,6 +384,11 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<int>("Role")
                         .HasColumnType("int");
+
+                    b.Property<int>("TokenVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
 
                     b.Property<DateTime?>("TwoFactorCodeExpiresAt")
                         .HasColumnType("datetime(6)");

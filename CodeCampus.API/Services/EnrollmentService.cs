@@ -1,4 +1,5 @@
-﻿using CodeCampus.API.DTOs;
+﻿using System.Data;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
 using webapi_new;
@@ -16,6 +17,8 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayEnrollmentDto> CreateEnrollmentAsync(CreateEnrollmentDto createEnrollmentDto, int actorUserId, bool isAdmin)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
             bool studentExists = await db.Students.AnyAsync(s => s.Id == createEnrollmentDto.StudentId);
             if (!studentExists)
                 throw new KeyNotFoundException($"Student with ID '{createEnrollmentDto.StudentId}' was not found.");
@@ -47,6 +50,7 @@ namespace CodeCampus.API.Services
             var enrollment = new Enrollment(createEnrollmentDto.StudentId, createEnrollmentDto.SectionId);
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return MapToDisplayDto(enrollment);
         }
@@ -70,11 +74,13 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayEnrollmentDto> EnrollByJoinCodeAsync(int studentId, EnrollByJoinCodeDto enrollDto)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
             bool studentExists = await db.Students.AnyAsync(s => s.Id == studentId);
             if (!studentExists)
                 throw new KeyNotFoundException("Student account was not found.");
 
-            string normalizedCode = enrollDto.JoinCode.Trim();
+            string normalizedCode = enrollDto.JoinCode.Trim().ToUpperInvariant();
             var section = await db.Sections.FirstOrDefaultAsync(s => s.JoinCode == normalizedCode);
             if (section == null)
                 throw new KeyNotFoundException($"Section with join code '{normalizedCode}' was not found.");
@@ -99,6 +105,7 @@ namespace CodeCampus.API.Services
             var enrollment = new Enrollment(studentId, section.Id);
             db.Enrollments.Add(enrollment);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return MapToDisplayDto(enrollment);
         }
@@ -154,6 +161,8 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayEnrollmentDto?> UpdateEnrollmentAsync(int enrollmentId, UpdateEnrollmentDto updateEnrollmentDto, int actorUserId, bool isAdmin)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
             var enrollment = await db.Enrollments
                 .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == enrollmentId);
@@ -191,6 +200,7 @@ namespace CodeCampus.API.Services
 
             enrollment.TransferToSection(updateEnrollmentDto.SectionId);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
 
             return MapToDisplayDto(enrollment);
         }
