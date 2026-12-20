@@ -5,10 +5,10 @@ namespace CodeCampus.API.Services
 {
     public interface IExamAttemptService
     {
-        Task<DisplayExamAttemptDto> StartAttemptAsync(int studentId, StartExamAttemptDto dto);
-        Task<DisplayExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId, ViolationType type);
-        Task<DisplayExamAttemptDto?> SubmitAttemptAsync(int attemptId, int studentId);
-        Task<DisplayExamAttemptDto?> GetAttemptByIdAsync(int attemptId, int actorUserId, string actorRole);
-        Task<IEnumerable<DisplayExamAttemptDto>> GetMyAttemptsAsync(int studentId);
+        Task<StudentExamAttemptDto> StartAttemptAsync(int studentId, StartExamAttemptDto dto);
+        Task<StudentExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId, ViolationType type);
+        Task<StudentExamAttemptDto?> SubmitAttemptAsync(int attemptId, int studentId);
+        Task<StudentExamAttemptDto?> GetAttemptByIdAsync(int attemptId, int actorUserId, string actorRole);
+        Task<IEnumerable<StudentExamAttemptDto>> GetMyAttemptsAsync(int studentId);
     }
 }

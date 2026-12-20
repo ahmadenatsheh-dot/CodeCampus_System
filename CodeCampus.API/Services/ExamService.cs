@@ -98,7 +98,7 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(exam);
         }
 
-        public async Task<DisplayExamDto?> GetExamByTitleAsync(int sectionId, string title, int actorUserId, string actorRole)
+        public async Task<StudentExamDto?> GetExamByTitleAsync(int sectionId, string title, int actorUserId, string actorRole)
         {
             var section = await db.Sections
                 .AsNoTracking()
@@ -129,10 +129,16 @@ namespace CodeCampus.API.Services
             }
 
             var exam = await query.FirstOrDefaultAsync();
-            return exam == null ? null : MapToDisplayDto(exam);
+            if (exam == null)
+                return null;
+
+            if (actorRole is "Admin" or "Instructor")
+                return MapToDisplayDto(exam);
+
+            return MapToStudentDto(exam);
         }
 
-        public async Task<IEnumerable<DisplayExamDto>> GetAllExamsAsync(bool onlyVisible, int actorUserId, string actorRole)
+        public async Task<IEnumerable<StudentExamDto>> GetAllExamsAsync(bool onlyVisible, int actorUserId, string actorRole)
         {
             var query = db.Exams.AsNoTracking().AsQueryable();
 
@@ -158,10 +164,14 @@ namespace CodeCampus.API.Services
                 .OrderByDescending(e => e.StartTime)
                 .ToListAsync();
 
-            return exams.Select(MapToDisplayDto);
+            // قوائم منفصلة وملموسة حتى يُسلسل System.Text.Json حقل MaxAllowedViolations للأدمن والمدرّس فقط
+            if (actorRole is "Admin" or "Instructor")
+                return exams.Select(MapToDisplayDto).ToList();
+
+            return exams.Select(MapToStudentDto).ToList();
         }
 
-        public async Task<DisplayExamDto?> GetExamByIdAsync(int examId, int actorUserId, string actorRole)
+        public async Task<StudentExamDto?> GetExamByIdAsync(int examId, int actorUserId, string actorRole)
         {
             var exam = await db.Exams
                 .AsNoTracking()
@@ -188,10 +198,13 @@ namespace CodeCampus.API.Services
                     return null;
             }
 
-            return MapToDisplayDto(exam);
+            if (actorRole is "Admin" or "Instructor")
+                return MapToDisplayDto(exam);
+
+            return MapToStudentDto(exam);
         }
 
-        public async Task<IEnumerable<DisplayExamDto>> GetExamsBySectionIdAsync(int sectionId, bool onlyVisible, int actorUserId, string actorRole)
+        public async Task<IEnumerable<StudentExamDto>> GetExamsBySectionIdAsync(int sectionId, bool onlyVisible, int actorUserId, string actorRole)
         {
             var section = await db.Sections
                 .AsNoTracking()
@@ -229,7 +242,11 @@ namespace CodeCampus.API.Services
                 .OrderBy(e => e.StartTime)
                 .ToListAsync();
 
-            return exams.Select(MapToDisplayDto);
+            // قوائم منفصلة وملموسة حتى يُسلسل System.Text.Json حقل MaxAllowedViolations للأدمن والمدرّس فقط
+            if (actorRole is "Admin" or "Instructor")
+                return exams.Select(MapToDisplayDto).ToList();
+
+            return exams.Select(MapToStudentDto).ToList();
         }
 
         public async Task<bool> PublishExamAsync(int examId, int actorUserId, bool isAdmin)
@@ -303,6 +320,24 @@ namespace CodeCampus.API.Services
             return dateTime.Kind == DateTimeKind.Local
                 ? dateTime.ToUniversalTime()
                 : DateTime.SpecifyKind(dateTime, DateTimeKind.Utc);
+        }
+
+        private static StudentExamDto MapToStudentDto(Exam exam)
+        {
+            return new StudentExamDto
+            {
+                Id = exam.Id,
+                SectionId = exam.SectionId,
+                Title = exam.Title,
+                DurationInMinutes = exam.DurationInMinutes,
+                StartTime = exam.StartTime,
+                EndTime = exam.EndTime,
+                MaxAttempts = exam.MaxAttempts,
+                Status = exam.Status,
+                IsUpcoming = exam.IsUpcoming,
+                IsExpired = exam.IsExpired,
+                CanStartNewAttempt = exam.CanStartNewAttempt
+            };
         }
 
         private static DisplayExamDto MapToDisplayDto(Exam exam)

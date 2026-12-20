@@ -4,7 +4,6 @@ namespace CodeCampus.API.Services
 {
     public interface IAuthService
     {
-        Task<AuthMessageResponseDto> SetupFirstAdminAsync(SetupFirstAdminDto dto);
         Task<AuthMessageResponseDto> RegisterAdminAsync(RegisterAdminDto dto);
         Task<AuthMessageResponseDto> RegisterInstructorAsync(RegisterInstructorDto dto);
         Task<AuthMessageResponseDto> RegisterStudentAsync(RegisterStudentDto dto);

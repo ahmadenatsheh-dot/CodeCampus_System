@@ -17,14 +17,6 @@ namespace CodeCampus.API.Controllers
             this.authService = authService;
         }
 
-        [EnableRateLimiting("AuthLoginPolicy")]
-        [HttpPost("setup-first-admin")]
-        public async Task<IActionResult> SetupFirstAdmin([FromBody] SetupFirstAdminDto dto)
-        {
-            var result = await authService.SetupFirstAdminAsync(dto);
-            return Ok(result);
-        }
-
         [Authorize(Roles = "Admin")]
         [HttpPost("register-admin")]
         public async Task<IActionResult> RegisterAdmin([FromBody] RegisterAdminDto dto)

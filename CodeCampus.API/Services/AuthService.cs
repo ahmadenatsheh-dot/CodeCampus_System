@@ -1,5 +1,4 @@
-﻿using System.Data;
-using System.IdentityModel.Tokens.Jwt;
+﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -41,55 +40,6 @@ namespace CodeCampus.API.Services
             this.config = config;
             this.emailService = emailService;
             this.logger = logger;
-        }
-
-        public async Task<AuthMessageResponseDto> SetupFirstAdminAsync(SetupFirstAdminDto dto)
-        {
-            string configuredKey = config["AdminSetup:SetupKey"] ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(configuredKey))
-                throw new InvalidOperationException("Admin setup key is not configured on the server.");
-
-            if (!SecureEquals(dto.SetupKey.Trim(), configuredKey.Trim()))
-                throw new UnauthorizedAccessException("Invalid setup key.");
-
-            string normalizedEmail = NormalizeAndValidateEmail(dto.Email);
-            string passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
-            string verificationCode = GenerateSixDigitCode();
-            string codeHash = BCrypt.Net.BCrypt.HashPassword(verificationCode);
-
-            var admin = new Admin(dto.FullName.Trim(), normalizedEmail, passwordHash);
-            admin.SetEmailVerificationCode(codeHash, DateTime.UtcNow.AddMinutes(15));
-
-            await using (var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable))
-            {
-                bool adminExists = await db.Admins.AnyAsync();
-                if (adminExists)
-                    throw new InvalidOperationException("An Admin account already exists. Use register-admin instead.");
-
-                await EnsureEmailNotTakenAsync(normalizedEmail);
-
-                db.Admins.Add(admin);
-                await db.SaveChangesAsync();
-                await tx.CommitAsync();
-            }
-
-            try
-            {
-                await emailService.SendVerificationCodeAsync(admin.Email, admin.FullName, verificationCode);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to send verification email for first admin.");
-                db.Admins.Remove(admin);
-                await db.SaveChangesAsync();
-                throw new InvalidOperationException("Failed to send verification email. Please verify your email address and SMTP settings.");
-            }
-
-            return new AuthMessageResponseDto
-            {
-                Email = admin.Email,
-                Message = "Admin account created. Please check your email to confirm your account before logging in."
-            };
         }
 
         public async Task<AuthMessageResponseDto> RegisterAdminAsync(RegisterAdminDto dto)
@@ -532,13 +482,6 @@ namespace CodeCampus.API.Services
         private static string GenerateSixDigitCode()
         {
             return RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
-        }
-
-        private static bool SecureEquals(string a, string b)
-        {
-            byte[] aBytes = Encoding.UTF8.GetBytes(a);
-            byte[] bBytes = Encoding.UTF8.GetBytes(b);
-            return aBytes.Length == bBytes.Length && CryptographicOperations.FixedTimeEquals(aBytes, bBytes);
         }
 
         private AuthResponseDto GenerateAuthResponse(User user, string role)

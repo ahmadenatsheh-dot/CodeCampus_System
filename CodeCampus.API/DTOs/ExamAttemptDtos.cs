@@ -19,7 +19,7 @@ namespace CodeCampus.API.DTOs
         public ViolationType Type { get; init; }
     }
 
-    public record DisplayExamAttemptDto
+    public record StudentExamAttemptDto
     {
         public int Id { get; init; }
         public int ExamId { get; init; }
@@ -30,6 +30,10 @@ namespace CodeCampus.API.DTOs
         public DateTime? SubmittedAt { get; init; }
         public double? TotalScore { get; init; }
         public bool IsSubmitted { get; init; }
+    }
+
+    public record DisplayExamAttemptDto : StudentExamAttemptDto
+    {
         public int ViolationCount { get; init; }
         public int ScreenshotViolations { get; init; }
         public int CopyPasteViolations { get; init; }

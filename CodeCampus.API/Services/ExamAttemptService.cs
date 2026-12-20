@@ -15,7 +15,7 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplayExamAttemptDto> StartAttemptAsync(int studentId, StartExamAttemptDto dto)
+        public async Task<StudentExamAttemptDto> StartAttemptAsync(int studentId, StartExamAttemptDto dto)
         {
             var exam = await db.Exams.FirstOrDefaultAsync(e => e.Id == dto.ExamId);
             if (exam == null)
@@ -55,10 +55,10 @@ namespace CodeCampus.API.Services
             db.ExamAttempts.Add(attempt);
             await db.SaveChangesAsync();
 
-            return MapToDisplayDto(attempt);
+            return MapToStudentDto(attempt);
         }
 
-        public async Task<DisplayExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId, ViolationType type)
+        public async Task<StudentExamAttemptDto?> RecordViolationAsync(int attemptId, int studentId, ViolationType type)
         {
             var attempt = await db.ExamAttempts.FirstOrDefaultAsync(a => a.Id == attemptId);
             if (attempt == null)
@@ -81,10 +81,10 @@ namespace CodeCampus.API.Services
 
             await db.SaveChangesAsync();
 
-            return MapToDisplayDto(attempt);
+            return MapToStudentDto(attempt);
         }
 
-        public async Task<DisplayExamAttemptDto?> SubmitAttemptAsync(int attemptId, int studentId)
+        public async Task<StudentExamAttemptDto?> SubmitAttemptAsync(int attemptId, int studentId)
         {
             var attempt = await db.ExamAttempts.FirstOrDefaultAsync(a => a.Id == attemptId);
             if (attempt == null)
@@ -103,10 +103,10 @@ namespace CodeCampus.API.Services
             attempt.Submit(totalScore);
             await db.SaveChangesAsync();
 
-            return MapToDisplayDto(attempt);
+            return MapToStudentDto(attempt);
         }
 
-        public async Task<DisplayExamAttemptDto?> GetAttemptByIdAsync(int attemptId, int actorUserId, string actorRole)
+        public async Task<StudentExamAttemptDto?> GetAttemptByIdAsync(int attemptId, int actorUserId, string actorRole)
         {
             var attempt = await db.ExamAttempts
                 .AsNoTracking()
@@ -123,10 +123,12 @@ namespace CodeCampus.API.Services
             if (actorRole == "Instructor" && attempt.Exam?.Section?.InstructorId != actorUserId)
                 throw new UnauthorizedAccessException("You are not authorized to view attempts for this section.");
 
-            return MapToDisplayDto(attempt);
+            return actorRole is "Admin" or "Instructor"
+                ? MapToDisplayDto(attempt)
+                : MapToStudentDto(attempt);
         }
 
-        public async Task<IEnumerable<DisplayExamAttemptDto>> GetMyAttemptsAsync(int studentId)
+        public async Task<IEnumerable<StudentExamAttemptDto>> GetMyAttemptsAsync(int studentId)
         {
             var attempts = await db.ExamAttempts
                 .AsNoTracking()
@@ -134,8 +136,21 @@ namespace CodeCampus.API.Services
                 .OrderByDescending(a => a.StartedAt)
                 .ToListAsync();
 
-            return attempts.Select(MapToDisplayDto);
+            return attempts.Select(MapToStudentDto);
         }
+
+        private static StudentExamAttemptDto MapToStudentDto(ExamAttempt a) => new()
+        {
+            Id = a.Id,
+            ExamId = a.ExamId,
+            StudentId = a.StudentId,
+            AttemptNumber = a.AttemptNumber,
+            StartedAt = a.StartedAt,
+            ExpiresAt = a.ExpiresAt,
+            SubmittedAt = a.SubmittedAt,
+            TotalScore = a.TotalScore,
+            IsSubmitted = a.IsSubmitted
+        };
 
         private static DisplayExamAttemptDto MapToDisplayDto(ExamAttempt a) => new()
         {

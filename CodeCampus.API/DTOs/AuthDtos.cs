@@ -63,12 +63,6 @@ namespace CodeCampus.API.DTOs
         public string Password { get; init; } = string.Empty;
     }
 
-    public record SetupFirstAdminDto : RegisterAdminDto
-    {
-        [Required(ErrorMessage = "Setup key is required.")]
-        public string SetupKey { get; init; } = string.Empty;
-    }
-
     public record ConfirmEmailDto
     {
         [Required(ErrorMessage = "Email is required.")]
@@ -124,6 +118,7 @@ namespace CodeCampus.API.DTOs
         public string Email { get; init; } = string.Empty;
         public string Role { get; init; } = string.Empty;
     }
+
     public record ForgotPasswordDto
     {
         [Required(ErrorMessage = "Email is required.")]

@@ -2,6 +2,7 @@ global using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
+using CodeCampus.API.Data;
 using CodeCampus.API.Middleware;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -15,7 +16,7 @@ namespace webapi_new
 {
     public class Program
     {
-        public static void Main(string[] args)
+        public static async Task Main(string[] args)
         {
             var builder = WebApplication.CreateBuilder(args);
 
@@ -267,6 +268,9 @@ namespace webapi_new
             builder.Services.AddScoped<IStudentAnswerService, StudentAnswerService>();
 
             var app = builder.Build();
+
+            // إنشاء حساب الأدمن الأول تلقائياً عند التشغيل إذا لم يكن موجوداً
+            await AdminSeeder.SeedAsync(app.Services);
 
             app.UseMiddleware<GlobalExceptionMiddleware>();
             app.UseForwardedHeaders();
