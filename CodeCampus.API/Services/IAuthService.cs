@@ -1,4 +1,4 @@
-﻿using CodeCampus.API.DTOs;
+﻿﻿using CodeCampus.API.DTOs;
 
 namespace CodeCampus.API.Services
 {
@@ -7,6 +7,9 @@ namespace CodeCampus.API.Services
         Task<AuthMessageResponseDto> RegisterAdminAsync(RegisterAdminDto dto);
         Task<AuthMessageResponseDto> RegisterInstructorAsync(RegisterInstructorDto dto);
         Task<AuthMessageResponseDto> RegisterStudentAsync(RegisterStudentDto dto);
+        Task<AuthMessageResponseDto> CreateStudentByAdminAsync(RegisterStudentDto dto);
+        Task<AuthMessageResponseDto> CreateInstructorByAdminAsync(RegisterInstructorDto dto);
+        Task<AuthMessageResponseDto> SetStudentNumberAsync(int userId, SetStudentNumberDto dto);
         Task<AuthMessageResponseDto> ConfirmEmailAsync(ConfirmEmailDto dto);
         Task<AuthMessageResponseDto> ResendVerificationCodeAsync(ResendVerificationDto dto);
         Task<AuthMessageResponseDto> LoginAsync(LoginDto dto);

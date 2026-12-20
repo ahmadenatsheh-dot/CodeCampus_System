@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations.Schema;
+﻿﻿using System.ComponentModel.DataAnnotations.Schema;
 using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.Models
@@ -44,10 +44,9 @@ namespace CodeCampus.API.Models
             this.AttemptNumber = attemptNumber;
             this.StartedAt = now;
 
-            DateTime calculatedExpiry = now.AddMinutes(exam.DurationInMinutes);
-            this.ExpiresAt = exam.EndTime.HasValue && exam.EndTime.Value < calculatedExpiry
-                ? exam.EndTime.Value
-                : calculatedExpiry;
+            // EndTime is the final permitted moment to START the exam, not an attempt deadline.
+            // Once the student starts, they receive the full configured duration.
+            this.ExpiresAt = now.AddMinutes(exam.DurationInMinutes);
 
             this.IsSubmitted = false;
             this.ViolationCount = 0;

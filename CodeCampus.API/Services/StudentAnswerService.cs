@@ -1,4 +1,4 @@
-﻿using CodeCampus.API.DTOs;
+﻿﻿using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -114,6 +114,19 @@ namespace CodeCampus.API.Services
                 .AsNoTracking()
                 .Where(a => a.ExamAttemptId == attemptId)
                 .ToListAsync();
+
+            if (actorRole == "Student" && !attempt.IsSubmitted)
+            {
+                return answers.Select(a => new DisplayStudentAnswerDto
+                {
+                    Id = a.Id,
+                    ExamAttemptId = a.ExamAttemptId,
+                    QuestionId = a.QuestionId,
+                    SelectedAnswer = a.SelectedAnswer,
+                    IsCorrect = null,
+                    EarnedMarks = null
+                });
+            }
 
             return answers.Select(MapToDisplayDto);
         }

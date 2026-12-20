@@ -15,112 +15,71 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplaySemesterDto> CreateCurrentSemesterAsync()
+        // Called automatically at application startup and periodically by the hosted service.
+        // Old semesters are archived by setting IsActive=false; records are never deleted.
+        public async Task<DisplaySemesterDto> SynchronizeCurrentSemesterAsync()
         {
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
-            var newSemester = Semester.CreateCurrent();
+            var current = Semester.CreateCurrent();
+            var semester = await db.Semesters.FirstOrDefaultAsync(s =>
+                s.Type == current.Type && s.StartDate == current.StartDate);
 
-            bool alreadyExists = await db.Semesters.AnyAsync(s =>
-                s.Type == newSemester.Type &&
-                s.StartDate.Year == newSemester.StartDate.Year);
-
-            if (alreadyExists)
-                throw new InvalidOperationException($"Semester '{newSemester.DisplayName}' already exists.");
-
-            // تعطيل أي فصل فعّال سابق قبل تفعيل الفصل الجديد
-            var activeSemesters = await db.Semesters.Where(s => s.IsActive).ToListAsync();
-            foreach (var sem in activeSemesters)
+            if (semester == null)
             {
-                sem.Deactivate();
+                semester = current;
+                db.Semesters.Add(semester);
             }
 
-            db.Semesters.Add(newSemester);
+            var activeSemesters = await db.Semesters
+                .Where(s => s.IsActive && s.Id != semester.Id)
+                .ToListAsync();
+
+            foreach (var oldSemester in activeSemesters)
+                oldSemester.Deactivate();
+
+            if (!semester.IsActive)
+                semester.Activate();
+
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
-            return MapToDisplayDto(newSemester);
+            return MapToDisplayDto(semester);
         }
 
         public async Task<DisplaySemesterDto?> GetSemesterByIdAsync(int semesterId)
         {
-            var semester = await db.Semesters
-                .AsNoTracking()
+            var semester = await db.Semesters.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == semesterId);
-
             return semester == null ? null : MapToDisplayDto(semester);
         }
 
         public async Task<DisplaySemesterDto?> GetActiveSemesterAsync()
         {
-            var semester = await db.Semesters
-                .AsNoTracking()
+            var semester = await db.Semesters.AsNoTracking()
                 .FirstOrDefaultAsync(s => s.IsActive);
-
             return semester == null ? null : MapToDisplayDto(semester);
         }
 
         public async Task<IEnumerable<DisplaySemesterDto>> GetAllSemestersAsync(bool onlyActive = false)
         {
             var query = db.Semesters.AsNoTracking();
-
             if (onlyActive)
                 query = query.Where(s => s.IsActive);
 
-            var semesters = await query
-                .OrderByDescending(s => s.StartDate)
-                .ToListAsync();
-
+            var semesters = await query.OrderByDescending(s => s.StartDate).ToListAsync();
             return semesters.Select(MapToDisplayDto);
         }
 
-        public async Task<bool> ActivateSemesterAsync(int semesterId)
+        private static DisplaySemesterDto MapToDisplayDto(Semester semester) => new()
         {
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
-            var semester = await db.Semesters.FirstOrDefaultAsync(s => s.Id == semesterId);
-            if (semester == null)
-                return false;
-
-            // تعطيل باقي الفصول لضمان وجود فصل واحد فعّال فقط
-            var otherActive = await db.Semesters
-                .Where(s => s.IsActive && s.Id != semesterId)
-                .ToListAsync();
-
-            foreach (var other in otherActive)
-            {
-                other.Deactivate();
-            }
-
-            semester.Activate();
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-            return true;
-        }
-
-        public async Task<bool> DeactivateSemesterAsync(int semesterId)
-        {
-            var semester = await db.Semesters.FirstOrDefaultAsync(s => s.Id == semesterId);
-            if (semester == null)
-                return false;
-
-            semester.Deactivate();
-            await db.SaveChangesAsync();
-            return true;
-        }
-
-        private static DisplaySemesterDto MapToDisplayDto(Semester semester)
-        {
-            return new DisplaySemesterDto
-            {
-                Id = semester.Id,
-                Type = semester.Type,
-                DisplayName = semester.DisplayName,
-                StartDate = semester.StartDate,
-                EndDate = semester.EndDate,
-                IsActive = semester.IsActive,
-                IsCurrentlyOpen = semester.IsCurrentlyOpen
-            };
-        }
+            Id = semester.Id,
+            Type = semester.Type,
+            DisplayName = semester.DisplayName,
+            StartDate = semester.StartDate,
+            EndDate = semester.EndDate,
+            IsActive = semester.IsActive,
+            IsCurrentlyOpen = semester.IsCurrentlyOpen
+        };
     }
 }

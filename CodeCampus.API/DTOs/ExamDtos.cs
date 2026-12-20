@@ -1,4 +1,4 @@
-﻿using CodeCampus.API.Enums;
+﻿﻿using CodeCampus.API.Enums;
 using System.ComponentModel.DataAnnotations;
 
 namespace CodeCampus.API.DTOs
@@ -60,7 +60,6 @@ namespace CodeCampus.API.DTOs
         public DateTime StartTime { get; init; }
         public DateTime? EndTime { get; init; }
         public int MaxAttempts { get; init; }
-        public ExamStatus Status { get; init; }
         public bool IsUpcoming { get; init; }
         public bool IsExpired { get; init; }
         public bool CanStartNewAttempt { get; init; }
@@ -68,6 +67,7 @@ namespace CodeCampus.API.DTOs
 
     public record DisplayExamDto : StudentExamDto
     {
+        public ExamStatus Status { get; init; }
         public int? MaxAllowedViolations { get; init; }
     }
 }

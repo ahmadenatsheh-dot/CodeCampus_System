@@ -1,4 +1,4 @@
-﻿using CodeCampus.API.DTOs;
+﻿﻿﻿﻿using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -125,7 +125,11 @@ namespace CodeCampus.API.Services
                 if (!isEnrolled)
                     throw new UnauthorizedAccessException("You are not actively enrolled in this section.");
 
-                query = query.Where(e => e.Status == ExamStatus.Published || e.Status == ExamStatus.Closed);
+                bool semesterIsActive = await db.Semesters.AnyAsync(s => s.Id == section.SemesterId && s.IsActive);
+                if (!semesterIsActive)
+                    return null;
+
+                query = query.Where(e => e.Status == ExamStatus.Published);
             }
 
             var exam = await query.FirstOrDefaultAsync();
@@ -149,15 +153,19 @@ namespace CodeCampus.API.Services
             else if (actorRole == "Student")
             {
                 onlyVisible = true;
-                query = query.Where(e => db.Enrollments.Any(en =>
-                    en.StudentId == actorUserId &&
-                    en.SectionId == e.SectionId &&
-                    en.IsActive));
+                query = query.Where(e =>
+                    db.Enrollments.Any(en =>
+                        en.StudentId == actorUserId &&
+                        en.SectionId == e.SectionId &&
+                        en.IsActive) &&
+                    e.Section != null &&
+                    e.Section.Semester != null &&
+                    e.Section.Semester.IsActive);
             }
 
             if (onlyVisible)
             {
-                query = query.Where(e => e.Status == ExamStatus.Published || e.Status == ExamStatus.Closed);
+                query = query.Where(e => e.Status == ExamStatus.Published);
             }
 
             var exams = await query
@@ -194,7 +202,10 @@ namespace CodeCampus.API.Services
                 if (!isEnrolled)
                     throw new UnauthorizedAccessException("You are not actively enrolled in this exam's section.");
 
-                if (!exam.IsVisibleToStudents)
+                bool semesterIsActive = await db.Sections
+                    .Where(s => s.Id == exam.SectionId)
+                    .AnyAsync(s => s.Semester != null && s.Semester.IsActive);
+                if (!semesterIsActive || !exam.IsVisibleToStudents)
                     return null;
             }
 
@@ -226,6 +237,11 @@ namespace CodeCampus.API.Services
                 if (!isEnrolled)
                     throw new UnauthorizedAccessException("You are not actively enrolled in this section.");
 
+                bool semesterIsActive = await db.Semesters.AnyAsync(s =>
+                    s.Sections.Any(section => section.Id == sectionId) && s.IsActive);
+                if (!semesterIsActive)
+                    return Array.Empty<StudentExamDto>();
+
                 onlyVisible = true;
             }
 
@@ -235,7 +251,7 @@ namespace CodeCampus.API.Services
 
             if (onlyVisible)
             {
-                query = query.Where(e => e.Status == ExamStatus.Published || e.Status == ExamStatus.Closed);
+                query = query.Where(e => e.Status == ExamStatus.Published);
             }
 
             var exams = await query
@@ -333,7 +349,6 @@ namespace CodeCampus.API.Services
                 StartTime = exam.StartTime,
                 EndTime = exam.EndTime,
                 MaxAttempts = exam.MaxAttempts,
-                Status = exam.Status,
                 IsUpcoming = exam.IsUpcoming,
                 IsExpired = exam.IsExpired,
                 CanStartNewAttempt = exam.CanStartNewAttempt
@@ -351,8 +366,8 @@ namespace CodeCampus.API.Services
                 StartTime = exam.StartTime,
                 EndTime = exam.EndTime,
                 MaxAttempts = exam.MaxAttempts,
-                MaxAllowedViolations = exam.MaxAllowedViolations,
                 Status = exam.Status,
+                MaxAllowedViolations = exam.MaxAllowedViolations,
                 IsUpcoming = exam.IsUpcoming,
                 IsExpired = exam.IsExpired,
                 CanStartNewAttempt = exam.CanStartNewAttempt

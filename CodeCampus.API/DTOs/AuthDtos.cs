@@ -113,7 +113,6 @@ namespace CodeCampus.API.DTOs
     public record AuthResponseDto
     {
         public string Token { get; init; } = string.Empty;
-        public int UserId { get; init; }
         public string FullName { get; init; } = string.Empty;
         public string Email { get; init; } = string.Empty;
         public string Role { get; init; } = string.Empty;
@@ -167,7 +166,6 @@ namespace CodeCampus.API.DTOs
 
     public record CurrentUserDto
     {
-        public int Id { get; init; }
         public string FullName { get; init; } = string.Empty;
         public string Email { get; init; } = string.Empty;
         public string Role { get; init; } = string.Empty;
@@ -175,5 +173,14 @@ namespace CodeCampus.API.DTOs
         public bool IsEmailConfirmed { get; init; }
         public DateTime CreatedAt { get; init; }
         public string? StudentNumber { get; init; }
+    }
+}
+namespace CodeCampus.API.DTOs
+{
+    public record SetStudentNumberDto
+    {
+        [Required]
+        [MaxLength(50)]
+        public string StudentNumber { get; init; } = string.Empty;
     }
 }

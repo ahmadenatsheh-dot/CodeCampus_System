@@ -1,4 +1,4 @@
-﻿using CodeCampus.API.DTOs;
+﻿﻿using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using CodeCampus.API.QuestionModels;
@@ -107,6 +107,12 @@ namespace CodeCampus.API.Services
 
                 if (!isEnrolled)
                     throw new UnauthorizedAccessException("You are not actively enrolled in this exam's section.");
+
+                bool semesterIsActive = await db.Sections
+                    .Where(s => s.Id == exam.SectionId)
+                    .AnyAsync(s => s.Semester != null && s.Semester.IsActive);
+                if (!semesterIsActive || exam.Status != ExamStatus.Published)
+                    throw new InvalidOperationException("Exam questions are not currently available.");
 
                 var now = DateTime.UtcNow;
                 if (exam.Status != ExamStatus.Published || now < exam.StartTime)

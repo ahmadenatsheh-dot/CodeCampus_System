@@ -1,4 +1,5 @@
-﻿using CodeCampus.API.Services;
+﻿﻿﻿using CodeCampus.API.Services;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CodeCampus.API.Controllers
@@ -18,6 +19,11 @@ namespace CodeCampus.API.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] bool activeOnly = false)
         {
+            // Students only see the automatically active semester; archived semesters remain
+            // stored for historical records and are available to staff/admin.
+            if (User.IsInRole("Student"))
+                activeOnly = true;
+
             var semesters = await semesterService.GetAllSemestersAsync(activeOnly);
             return Ok(semesters);
         }
@@ -26,8 +32,8 @@ namespace CodeCampus.API.Controllers
         public async Task<IActionResult> GetById(int semesterId)
         {
             var semester = await semesterService.GetSemesterByIdAsync(semesterId);
-            if (semester == null)
-                return NotFound($"Semester with ID '{semesterId}' was not found.");
+            if (semester == null || (User.IsInRole("Student") && !semester.IsActive))
+                return NotFound();
 
             return Ok(semester);
         }
@@ -42,34 +48,5 @@ namespace CodeCampus.API.Controllers
             return Ok(semester);
         }
 
-        [Authorize(Roles = "Admin")]
-        [HttpPost("CreateCurrent")]
-        public async Task<IActionResult> CreateCurrentSemester()
-        {
-            var createdSemester = await semesterService.CreateCurrentSemesterAsync();
-            return Ok(createdSemester);
-        }
-
-        [Authorize(Roles = "Admin")]
-        [HttpPatch("{semesterId:int}/activate")]
-        public async Task<IActionResult> ActivateSemester(int semesterId)
-        {
-            bool exists = await semesterService.ActivateSemesterAsync(semesterId);
-            if (!exists)
-                return NotFound($"Semester with ID '{semesterId}' was not found.");
-
-            return Ok($"Semester with ID '{semesterId}' has been activated.");
-        }
-
-        [Authorize(Roles = "Admin")]
-        [HttpPatch("{semesterId:int}/deactivate")]
-        public async Task<IActionResult> DeactivateSemester(int semesterId)
-        {
-            bool exists = await semesterService.DeactivateSemesterAsync(semesterId);
-            if (!exists)
-                return NotFound($"Semester with ID '{semesterId}' was not found.");
-
-            return Ok($"Semester with ID '{semesterId}' has been deactivated.");
-        }
     }
 }

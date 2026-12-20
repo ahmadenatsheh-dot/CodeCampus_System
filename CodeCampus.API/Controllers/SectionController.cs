@@ -66,7 +66,7 @@ namespace CodeCampus.API.Controllers
             if (!TryGetCurrentUserId(out int instructorId))
                 return Unauthorized(new { message = "Invalid user identity in token." });
 
-            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive);
+            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive, includeJoinCode: true);
             return Ok(sections);
         }
 
@@ -74,7 +74,7 @@ namespace CodeCampus.API.Controllers
         [HttpGet("instructor/{instructorId:int}")]
         public async Task<IActionResult> GetSectionsByInstructorId(int instructorId, [FromQuery] bool onlyActive = false)
         {
-            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive);
+            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive, includeJoinCode: true);
             return Ok(sections);
         }
 

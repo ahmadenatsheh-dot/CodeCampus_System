@@ -143,7 +143,6 @@ namespace CodeCampus.API.Services
         {
             Id = a.Id,
             ExamId = a.ExamId,
-            StudentId = a.StudentId,
             AttemptNumber = a.AttemptNumber,
             StartedAt = a.StartedAt,
             ExpiresAt = a.ExpiresAt,
@@ -156,7 +155,6 @@ namespace CodeCampus.API.Services
         {
             Id = a.Id,
             ExamId = a.ExamId,
-            StudentId = a.StudentId,
             AttemptNumber = a.AttemptNumber,
             StartedAt = a.StartedAt,
             ExpiresAt = a.ExpiresAt,

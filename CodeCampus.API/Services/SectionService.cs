@@ -34,9 +34,11 @@ namespace CodeCampus.API.Services
             if (!courseExists)
                 throw new KeyNotFoundException($"Course with ID '{createSectionDto.CourseId}' was not found.");
 
-            bool semesterExists = await db.Semesters.AnyAsync(s => s.Id == createSectionDto.SemesterId);
-            if (!semesterExists)
+            var targetSemester = await db.Semesters.FirstOrDefaultAsync(s => s.Id == createSectionDto.SemesterId);
+            if (targetSemester == null)
                 throw new KeyNotFoundException($"Semester with ID '{createSectionDto.SemesterId}' was not found.");
+            if (!targetSemester.IsActive)
+                throw new InvalidOperationException("New sections can only be created in the automatically active semester.");
 
             bool instructorExists = await db.Instructors.AnyAsync(i => i.Id == targetInstructorId);
             if (!instructorExists)
@@ -61,6 +63,7 @@ namespace CodeCampus.API.Services
             db.Sections.Add(section);
             await db.SaveChangesAsync();
 
+            // يظهر JoinCode للأدمن والمدرّس
             return MapToDisplayDto(section, includeJoinCode: true);
         }
 
@@ -86,6 +89,8 @@ namespace CodeCampus.API.Services
             section.MaxCapacity = updateSectionDto.MaxCapacity;
 
             await db.SaveChangesAsync();
+
+            // يظهر JoinCode للأدمن والمدرّس
             return MapToDisplayDto(section, includeJoinCode: true);
         }
 
@@ -148,10 +153,11 @@ namespace CodeCampus.API.Services
             if (section == null)
                 return null;
 
-            if (actorRole == "Student" && !section.IsActive)
+            if (actorRole == "Student" &&
+                (!section.IsActive || !await db.Semesters.AnyAsync(s => s.Id == section.SemesterId && s.IsActive)))
                 return null;
 
-            bool includeJoinCode = actorRole == "Admin" || section.InstructorId == actorUserId;
+            bool includeJoinCode = actorRole == "Admin" || (actorRole == "Instructor" && section.InstructorId == actorUserId);
             return MapToDisplayDto(section, includeJoinCode);
         }
 
@@ -165,49 +171,55 @@ namespace CodeCampus.API.Services
             if (section == null)
                 return null;
 
-            if (actorRole == "Student" && !section.IsActive)
+            if (actorRole == "Student" &&
+                (!section.IsActive || !await db.Semesters.AnyAsync(s => s.Id == section.SemesterId && s.IsActive)))
                 return null;
 
-            bool includeJoinCode = actorRole == "Admin" || section.InstructorId == actorUserId;
+            bool includeJoinCode = actorRole == "Admin" || (actorRole == "Instructor" && section.InstructorId == actorUserId);
             return MapToDisplayDto(section, includeJoinCode);
         }
 
         public async Task<IEnumerable<DisplaySectionDto>> GetSectionsByCourseIdAsync(int courseId, int actorUserId, string actorRole, bool onlyActive = false)
         {
-            bool isAdmin = actorRole == "Admin";
             if (actorRole == "Student")
                 onlyActive = true;
 
-            var sections = await db.Sections
-                .AsNoTracking()
-                .Where(s => s.CourseId == courseId && (!onlyActive || s.IsActive))
-                .ToListAsync();
+            var sectionsQuery = db.Sections.AsNoTracking()
+                .Where(s => s.CourseId == courseId && (!onlyActive || s.IsActive));
+            if (actorRole == "Student")
+                sectionsQuery = sectionsQuery.Where(s => s.Semester != null && s.Semester.IsActive);
+            var sections = await sectionsQuery.ToListAsync();
 
-            return sections.Select(s => MapToDisplayDto(s, isAdmin || s.InstructorId == actorUserId));
+            return sections.Select(s => MapToDisplayDto(
+                s,
+                actorRole == "Admin" || (actorRole == "Instructor" && s.InstructorId == actorUserId)));
         }
 
-        public async Task<IEnumerable<DisplaySectionDto>> GetSectionsByInstructorIdAsync(int instructorId, bool onlyActive = false)
+        public async Task<IEnumerable<DisplaySectionDto>> GetSectionsByInstructorIdAsync(int instructorId, bool onlyActive = false, bool includeJoinCode = false)
         {
             var sections = await db.Sections
                 .AsNoTracking()
                 .Where(s => s.InstructorId == instructorId && (!onlyActive || s.IsActive))
                 .ToListAsync();
 
-            return sections.Select(s => MapToDisplayDto(s, includeJoinCode: true));
+            return sections.Select(s => MapToDisplayDto(s, includeJoinCode));
         }
 
         public async Task<IEnumerable<DisplaySectionDto>> GetSectionsBySemesterIdAsync(int semesterId, int actorUserId, string actorRole, bool onlyActive = false)
         {
-            bool isAdmin = actorRole == "Admin";
             if (actorRole == "Student")
                 onlyActive = true;
 
             var sections = await db.Sections
                 .AsNoTracking()
-                .Where(s => s.SemesterId == semesterId && (!onlyActive || s.IsActive))
+                .Where(s => s.SemesterId == semesterId &&
+                    (!onlyActive || s.IsActive) &&
+                    (actorRole != "Student" || (s.IsActive && s.Semester != null && s.Semester.IsActive)))
                 .ToListAsync();
 
-            return sections.Select(s => MapToDisplayDto(s, isAdmin || s.InstructorId == actorUserId));
+            return sections.Select(s => MapToDisplayDto(
+                s,
+                actorRole == "Admin" || (actorRole == "Instructor" && s.InstructorId == actorUserId)));
         }
 
         private static DisplaySectionDto MapToDisplayDto(Section section, bool includeJoinCode)
@@ -217,10 +229,9 @@ namespace CodeCampus.API.Services
                 Id = section.Id,
                 CourseId = section.CourseId,
                 SemesterId = section.SemesterId,
-                InstructorId = section.InstructorId,
                 SectionNumber = section.SectionNumber,
                 MaxCapacity = section.MaxCapacity,
-                JoinCode = includeJoinCode ? section.JoinCode : string.Empty,
+                JoinCode = includeJoinCode ? section.JoinCode : null,
                 IsActive = section.IsActive,
                 CreatedAt = section.CreatedAt
             };

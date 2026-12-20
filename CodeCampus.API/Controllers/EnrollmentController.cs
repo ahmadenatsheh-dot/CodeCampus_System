@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+﻿﻿using System.Security.Claims;
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -74,6 +74,18 @@ namespace CodeCampus.API.Controllers
             bool isAdmin = User.IsInRole("Admin");
             var enrollment = await enrollmentService.CreateEnrollmentAsync(createDto, userId, isAdmin);
             return CreatedAtAction(nameof(GetEnrollment), new { enrollmentId = enrollment.Id }, enrollment);
+        }
+
+        [Authorize(Roles = "Admin,Instructor")]
+        [HttpPost("add-by-email")]
+        public async Task<IActionResult> AddStudentsByEmail([FromBody] AddStudentsByEmailDto dto)
+        {
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            bool isAdmin = User.IsInRole("Admin");
+            var result = await enrollmentService.AddStudentsByEmailAsync(dto, userId, isAdmin);
+            return Ok(result);
         }
 
         // الطالب ينضم للشعبة بكود الانضمام فقط (StudentId من التوكن)

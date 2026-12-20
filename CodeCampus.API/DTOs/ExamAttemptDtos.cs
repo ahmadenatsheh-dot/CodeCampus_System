@@ -8,8 +8,6 @@ namespace CodeCampus.API.DTOs
         [Range(1, int.MaxValue)]
         public int ExamId { get; init; }
 
-        [Range(1, int.MaxValue)]
-        public int StudentId { get; init; }
     }
 
     public record RecordViolationDto
@@ -23,7 +21,6 @@ namespace CodeCampus.API.DTOs
     {
         public int Id { get; init; }
         public int ExamId { get; init; }
-        public int StudentId { get; init; }
         public int AttemptNumber { get; init; }
         public DateTime StartedAt { get; init; }
         public DateTime ExpiresAt { get; init; }

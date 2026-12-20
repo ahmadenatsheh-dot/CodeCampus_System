@@ -1,4 +1,4 @@
-﻿using System.IdentityModel.Tokens.Jwt;
+﻿﻿using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -101,6 +101,59 @@ namespace CodeCampus.API.Services
             {
                 Email = student.Email,
                 Message = "Registration successful. Please check your email for the 6-digit verification code."
+            };
+        }
+
+        // Accounts created by an administrator are activated immediately and do not
+        // require a registration email code. Login still uses the normal 2FA flow.
+        public async Task<AuthMessageResponseDto> CreateStudentByAdminAsync(RegisterStudentDto dto)
+        {
+            string normalizedEmail = NormalizeAndValidateEmail(dto.Email);
+            await EnsureEmailNotTakenAsync(normalizedEmail);
+
+            string? studentNumber = string.IsNullOrWhiteSpace(dto.StudentNumber)
+                ? null
+                : dto.StudentNumber.Trim();
+
+            if (studentNumber != null &&
+                await db.Students.AnyAsync(s => s.StudentNumber == studentNumber))
+                throw new InvalidOperationException("Student number is already registered.");
+
+            var student = new Student(
+                dto.FullName.Trim(),
+                normalizedEmail,
+                BCrypt.Net.BCrypt.HashPassword(dto.Password),
+                studentNumber);
+
+            student.ConfirmEmail();
+            db.Students.Add(student);
+            await db.SaveChangesAsync();
+
+            return new AuthMessageResponseDto
+            {
+                Email = student.Email,
+                Message = "Student account created and activated. A 2FA code will be required at login."
+            };
+        }
+
+        public async Task<AuthMessageResponseDto> CreateInstructorByAdminAsync(RegisterInstructorDto dto)
+        {
+            string normalizedEmail = NormalizeAndValidateEmail(dto.Email);
+            await EnsureEmailNotTakenAsync(normalizedEmail);
+
+            var instructor = new Instructor(
+                dto.FullName.Trim(),
+                normalizedEmail,
+                BCrypt.Net.BCrypt.HashPassword(dto.Password));
+
+            instructor.ConfirmEmail();
+            db.Instructors.Add(instructor);
+            await db.SaveChangesAsync();
+
+            return new AuthMessageResponseDto
+            {
+                Email = instructor.Email,
+                Message = "Instructor account created and activated. A 2FA code will be required at login."
             };
         }
 
@@ -412,7 +465,6 @@ namespace CodeCampus.API.Services
 
             return new CurrentUserDto
             {
-                Id = user.Id,
                 FullName = user.FullName,
                 Email = user.Email,
                 Role = user.Role.ToString(),
@@ -420,6 +472,33 @@ namespace CodeCampus.API.Services
                 IsEmailConfirmed = user.IsEmailConfirmed,
                 CreatedAt = user.CreatedAt,
                 StudentNumber = user is Student student ? student.StudentNumber : null
+            };
+        }
+
+        public async Task<AuthMessageResponseDto> SetStudentNumberAsync(int userId, SetStudentNumberDto dto)
+        {
+            var student = await db.Students.FirstOrDefaultAsync(s => s.Id == userId);
+            if (student == null || !student.IsActive)
+                throw new UnauthorizedAccessException("Student account was not found or is inactive.");
+
+            if (!string.IsNullOrWhiteSpace(student.StudentNumber))
+                throw new InvalidOperationException("A student number has already been set for this account.");
+
+            string number = dto.StudentNumber.Trim();
+            if (string.IsNullOrWhiteSpace(number))
+                throw new ArgumentException("Student number cannot be empty.");
+
+            bool exists = await db.Students.AnyAsync(s => s.Id != userId && s.StudentNumber == number);
+            if (exists)
+                throw new InvalidOperationException("Student number is already registered.");
+
+            student.StudentNumber = number;
+            await db.SaveChangesAsync();
+
+            return new AuthMessageResponseDto
+            {
+                Email = student.Email,
+                Message = "Student number saved successfully."
             };
         }
 
@@ -510,7 +589,6 @@ namespace CodeCampus.API.Services
             return new AuthResponseDto
             {
                 Token = new JwtSecurityTokenHandler().WriteToken(token),
-                UserId = user.Id,
                 FullName = user.FullName,
                 Email = user.Email,
                 Role = role

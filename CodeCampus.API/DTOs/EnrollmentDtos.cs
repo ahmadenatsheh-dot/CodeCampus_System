@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿﻿﻿using System.ComponentModel.DataAnnotations;
 
 namespace CodeCampus.API.DTOs
 {
@@ -29,8 +29,22 @@ namespace CodeCampus.API.DTOs
     public record DisplayEnrollmentDto
     {
         public int Id { get; init; }
-        public int StudentId { get; init; }
         public int SectionId { get; init; }
+        public string StudentFullName { get; init; } = string.Empty;
+        public string StudentEmail { get; init; } = string.Empty;
         public DateTime EnrolledAt { get; init; }
+    }
+}
+namespace CodeCampus.API.DTOs
+{
+    public record AddStudentsByEmailDto
+    {
+        [Range(1, int.MaxValue)]
+        public int SectionId { get; init; }
+
+        [Required]
+        [MinLength(1)]
+        [MaxLength(100)]
+        public List<string> Emails { get; init; } = new();
     }
 }

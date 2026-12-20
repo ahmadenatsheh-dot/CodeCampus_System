@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+﻿﻿using System.Security.Claims;
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +30,22 @@ namespace CodeCampus.API.Controllers
         public async Task<IActionResult> RegisterInstructor([FromBody] RegisterInstructorDto dto)
         {
             var result = await authService.RegisterInstructorAsync(dto);
+            return Ok(result);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("admin/create-student")]
+        public async Task<IActionResult> CreateStudentByAdmin([FromBody] RegisterStudentDto dto)
+        {
+            var result = await authService.CreateStudentByAdminAsync(dto);
+            return Ok(result);
+        }
+
+        [Authorize(Roles = "Admin")]
+        [HttpPost("admin/create-instructor")]
+        public async Task<IActionResult> CreateInstructorByAdmin([FromBody] RegisterInstructorDto dto)
+        {
+            var result = await authService.CreateInstructorByAdminAsync(dto);
             return Ok(result);
         }
 
@@ -111,6 +127,17 @@ namespace CodeCampus.API.Controllers
                 return Unauthorized(new { message = "Invalid user identity in token." });
 
             var result = await authService.GetCurrentUserAsync(userId);
+            return Ok(result);
+        }
+
+        [Authorize(Roles = "Student")]
+        [HttpPut("me/student-number")]
+        public async Task<IActionResult> SetStudentNumber([FromBody] SetStudentNumberDto dto)
+        {
+            if (!TryGetCurrentUserId(out int userId))
+                return Unauthorized(new { message = "Invalid user identity in token." });
+
+            var result = await authService.SetStudentNumberAsync(userId, dto);
             return Ok(result);
         }
 

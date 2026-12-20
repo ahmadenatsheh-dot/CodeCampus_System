@@ -1,4 +1,5 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿﻿using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 
 namespace CodeCampus.API.DTOs
 {
@@ -35,10 +36,10 @@ namespace CodeCampus.API.DTOs
         public int Id { get; init; }
         public int CourseId { get; init; }
         public int SemesterId { get; init; }
-        public int InstructorId { get; init; }
         public int SectionNumber { get; init; }
         public int? MaxCapacity { get; init; }
-        public string JoinCode { get; init; } = string.Empty;
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? JoinCode { get; init; }
         public bool IsActive { get; init; }
         public DateTime CreatedAt { get; init; }
     }

@@ -1,4 +1,4 @@
-global using Microsoft.AspNetCore.Authorization;
+﻿global using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -258,6 +258,7 @@ namespace webapi_new
             // Services
             builder.Services.AddScoped<ICourseService, CourseService>();
             builder.Services.AddScoped<ISemesterService, SemesterService>();
+            builder.Services.AddHostedService<SemesterLifecycleHostedService>();
             builder.Services.AddScoped<IExamService, ExamService>();
             builder.Services.AddScoped<ISectionService, SectionService>();
             builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();

@@ -1,4 +1,4 @@
-﻿
+﻿﻿
 using CodeCampus.API.Enums;
 using System.ComponentModel.DataAnnotations.Schema;
 
@@ -139,13 +139,6 @@ namespace CodeCampus.API.Models
                     nameof(newDuration),
                     "Duration must be greater than 0 minutes.");
 
-            if (EndTime.HasValue &&
-                (EndTime.Value - StartTime).TotalMinutes < newDuration)
-            {
-                throw new ArgumentException(
-                    "Duration cannot exceed the scheduled exam window.");
-            }
-
             this.DurationInMinutes = newDuration;
         }
 
@@ -192,12 +185,6 @@ namespace CodeCampus.API.Models
                     throw new ArgumentException(
                         "EndTime must be after StartTime.");
 
-                if ((newEndTime.Value - newStartTime).TotalMinutes
-                    < DurationInMinutes)
-                {
-                    throw new ArgumentException(
-                        "Scheduled time window cannot be less than exam duration.");
-                }
             }
 
             this.StartTime = newStartTime;
@@ -248,8 +235,7 @@ namespace CodeCampus.API.Models
 
         [NotMapped]
         public bool IsVisibleToStudents =>
-            Status == ExamStatus.Published ||
-            Status == ExamStatus.Closed;
+            Status == ExamStatus.Published;
 
         [NotMapped]
         public bool IsClosed =>
