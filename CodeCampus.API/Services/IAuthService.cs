@@ -4,6 +4,11 @@ namespace CodeCampus.API.Services
 {
     public interface IAuthService
     {
+        Task<AuthMessageResponseDto> ApplyInstructorAsync(RegisterInstructorDto dto);
+        Task<string> VerifyRecoveryAsync(RecoveryCodeDto dto, int? userId);
+        Task RequestChangeAsync(int userId);
+        Task SetEmployeeAsync(int userId, EmployeeNumberDto dto);
+        Task LinkAcademicAsync(int userId, LinkAcademicDto dto);
         Task<AuthMessageResponseDto> RegisterAdminAsync(RegisterAdminDto dto);
         Task<AuthMessageResponseDto> RegisterInstructorAsync(RegisterInstructorDto dto);
         Task<AuthMessageResponseDto> RegisterStudentAsync(RegisterStudentDto dto);

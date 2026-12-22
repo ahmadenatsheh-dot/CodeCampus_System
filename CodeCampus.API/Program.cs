@@ -1,4 +1,4 @@
-﻿global using Microsoft.AspNetCore.Authorization;
+global using Microsoft.AspNetCore.Authorization;
 using System.Security.Claims;
 using System.Text;
 using System.Threading.RateLimiting;
@@ -21,6 +21,7 @@ namespace webapi_new
             var builder = WebApplication.CreateBuilder(args);
 
             // Add services to the container.
+            builder.Services.AddSingleton<ClusterBridge>();
             builder.Services.AddControllers();
 
             // Forwarded Headers (آمن خلف Reverse Proxy محلي؛ لا يقبل تزوير الرؤوس من الإنترنت)
@@ -35,6 +36,7 @@ namespace webapi_new
             {
                 options.AddPolicy("FrontendPolicy", policy =>
                 {
+                    policy.WithExposedHeaders("Retry-After","X-OTP-Expired","X-OTP-Wait","X-OTP-Remaining","X-OTP-Blocked");
                     if (builder.Environment.IsDevelopment() && (allowedOrigins == null || allowedOrigins.Length == 0))
                     {
                         policy.AllowAnyOrigin()
@@ -228,6 +230,13 @@ namespace webapi_new
 
                     options.Events = new JwtBearerEvents
                     {
+                        OnChallenge = async context =>
+                        {
+                            if (!context.HttpContext.Items.ContainsKey("suspended")) return;
+                            context.HandleResponse();
+                            context.Response.StatusCode = 401;
+                            await context.Response.WriteAsJsonAsync(new { message="Account suspended." });
+                        },
                         OnTokenValidated = async context =>
                         {
                             var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -244,10 +253,17 @@ namespace webapi_new
                             var userState = await db.Users
                                 .AsNoTracking()
                                 .Where(u => u.Id == userId)
-                                .Select(u => new { u.IsActive, u.TokenVersion })
+                                .Select(u => new { u.IsActive, u.TokenVersion, u.Role, u.Suspended, u.SuspendedUntil })
                                 .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
 
-                            if (userState == null || !userState.IsActive || userState.TokenVersion != tokenVersion)
+                            if (userState is { Suspended: true } && (userState.SuspendedUntil == null || userState.SuspendedUntil > DateTime.UtcNow))
+                            {
+                                context.HttpContext.Items["suspended"] = true;
+                                context.Fail("Account suspended.");
+                                return;
+                            }
+                            if (userState == null || !userState.IsActive || userState.TokenVersion != tokenVersion ||
+                                context.Principal?.FindFirstValue(ClaimTypes.Role) != userState.Role.ToString())
                             {
                                 context.Fail("Token has been revoked or account is inactive.");
                             }
@@ -259,6 +275,9 @@ namespace webapi_new
             builder.Services.AddScoped<ICourseService, CourseService>();
             builder.Services.AddScoped<ISemesterService, SemesterService>();
             builder.Services.AddHostedService<SemesterLifecycleHostedService>();
+            builder.Services.AddHostedService<ExpiredAttemptWorker>();
+            builder.Services.AddHostedService<PublicationWorker>();
+            builder.Services.AddHostedService<SuspensionExpiry>();
             builder.Services.AddScoped<IExamService, ExamService>();
             builder.Services.AddScoped<ISectionService, SectionService>();
             builder.Services.AddScoped<IEnrollmentService, EnrollmentService>();
@@ -269,6 +288,11 @@ namespace webapi_new
             builder.Services.AddScoped<IStudentAnswerService, StudentAnswerService>();
 
             var app = builder.Build();
+            if(builder.Configuration.GetValue<bool>("migrate-only")){
+                await using var scope=app.Services.CreateAsyncScope();
+                await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+                return;
+            }
 
             // إنشاء حساب الأدمن الأول تلقائياً عند التشغيل إذا لم يكن موجوداً
             await AdminSeeder.SeedAsync(app.Services);
@@ -276,13 +300,19 @@ namespace webapi_new
             app.UseMiddleware<GlobalExceptionMiddleware>();
             app.UseForwardedHeaders();
 
-            if (app.Environment.IsDevelopment())
+            if (app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>("Swagger:Enabled"))
             {
                 app.UseSwagger();
                 app.UseSwaggerUI();
             }
 
             app.UseHttpsRedirection();
+            app.UseDefaultFiles();
+            app.UseStaticFiles(new StaticFileOptions { OnPrepareResponse = c =>
+            {
+                c.Context.Response.Headers.CacheControl = c.File.Name.EndsWith(".woff2") ? "public,max-age=2592000"
+                    : c.Context.Request.Query.ContainsKey("v") ? "public,max-age=86400" : "no-cache";
+            } });
 
             app.UseRouting();
 
@@ -290,9 +320,12 @@ namespace webapi_new
 
             app.UseAuthentication();
             app.UseRateLimiter();
+            app.UseMiddleware<SharedLimits>();
             app.UseAuthorization();
 
-            app.MapControllers();
+            app.MapGet("/live",()=>Results.NoContent()).AllowAnonymous();
+            app.MapGet("/ready",async(AppDbContext db,CancellationToken ct)=>await db.Database.CanConnectAsync(ct)?Results.NoContent():Results.StatusCode(503)).AllowAnonymous();
+            app.MapControllers().RequireAuthorization();
 
             app.Run();
         }

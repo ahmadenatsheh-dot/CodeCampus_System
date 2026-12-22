@@ -1,4 +1,4 @@
-﻿﻿using System.IdentityModel.Tokens.Jwt;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,8 +11,19 @@ using webapi_new;
 
 namespace CodeCampus.API.Services
 {
-    public class AuthService : IAuthService
+    public partial class AuthService : IAuthService
     {
+        private readonly TimeProvider clock;
+        private DateTime Utc => clock.GetUtcNow().UtcDateTime;
+        private T WithCooldown<T>(T exception, DateTime? next, bool expired = false, int? errors = null) where T : Exception
+        {
+            if(errors.HasValue) exception.Data["OtpRemaining"] = Math.Max(0, 3-errors.Value);
+            if (expired) exception.Data["OtpExpired"] = true;
+            if (next is DateTime deadline)
+                exception.Data["OtpWait"] = Math.Max(0, (int)Math.Ceiling((deadline - Utc).TotalSeconds));
+            return exception;
+        }
+
         private readonly AppDbContext db;
         private readonly IConfiguration config;
         private readonly IEmailService emailService;
@@ -34,8 +45,9 @@ namespace CodeCampus.API.Services
             AppDbContext db,
             IConfiguration config,
             IEmailService emailService,
-            ILogger<AuthService> logger)
+            ILogger<AuthService> logger, TimeProvider? timeProvider = null)
         {
+            clock = timeProvider ?? TimeProvider.System;
             this.db = db;
             this.config = config;
             this.emailService = emailService;
@@ -59,22 +71,8 @@ namespace CodeCampus.API.Services
             };
         }
 
-        public async Task<AuthMessageResponseDto> RegisterInstructorAsync(RegisterInstructorDto dto)
-        {
-            string normalizedEmail = NormalizeAndValidateEmail(dto.Email);
-            await EnsureEmailNotTakenAsync(normalizedEmail);
-
-            string passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
-            var instructor = new Instructor(dto.FullName.Trim(), normalizedEmail, passwordHash);
-
-            await SaveUserAndSendVerificationAsync(instructor, () => db.Instructors.Add(instructor), () => db.Instructors.Remove(instructor));
-
-            return new AuthMessageResponseDto
-            {
-                Email = instructor.Email,
-                Message = "Instructor account created. A verification code has been sent to the email."
-            };
-        }
+        public Task<AuthMessageResponseDto> RegisterInstructorAsync(RegisterInstructorDto dto)
+            => CreateInstructorByAdminAsync(dto);
 
         public async Task<AuthMessageResponseDto> RegisterStudentAsync(RegisterStudentDto dto)
         {
@@ -84,6 +82,7 @@ namespace CodeCampus.API.Services
             string? studentNumber = string.IsNullOrWhiteSpace(dto.StudentNumber)
                 ? null
                 : dto.StudentNumber.Trim();
+            ValidateAcademic(normalizedEmail, studentNumber);
 
             if (studentNumber != null)
             {
@@ -114,6 +113,7 @@ namespace CodeCampus.API.Services
             string? studentNumber = string.IsNullOrWhiteSpace(dto.StudentNumber)
                 ? null
                 : dto.StudentNumber.Trim();
+            ValidateAcademic(normalizedEmail, studentNumber);
 
             if (studentNumber != null &&
                 await db.Students.AnyAsync(s => s.StudentNumber == studentNumber))
@@ -146,6 +146,7 @@ namespace CodeCampus.API.Services
                 normalizedEmail,
                 BCrypt.Net.BCrypt.HashPassword(dto.Password));
 
+            instructor.EmployeeNumber = await EmployeeAsync(dto.EmployeeNumber);
             instructor.ConfirmEmail();
             db.Instructors.Add(instructor);
             await db.SaveChangesAsync();
@@ -165,28 +166,24 @@ namespace CodeCampus.API.Services
             if (user == null || user.IsEmailConfirmed)
                 throw new UnauthorizedAccessException("Invalid email or verification code.");
 
+            user.RequireVerificationAllowed(OtpUse.Activation, Utc);
             if (string.IsNullOrWhiteSpace(user.EmailVerificationCodeHash) ||
                 !user.EmailVerificationCodeExpiresAt.HasValue ||
-                user.EmailVerificationCodeExpiresAt.Value < DateTime.UtcNow)
+                user.EmailVerificationCodeExpiresAt.Value <= Utc)
             {
-                throw new UnauthorizedAccessException("Verification code has expired. Please request a new code.");
-            }
-
-            if (user.EmailVerificationFailedAttempts >= 5)
-            {
-                user.ClearEmailVerificationCode();
-                await db.SaveChangesAsync();
-                throw new UnauthorizedAccessException("Too many invalid attempts. Please request a new verification code.");
+                throw WithCooldown(new UnauthorizedAccessException("Verification code has expired. Please request a new code."), user.EmailResendAt, true);
             }
 
             if (!BCrypt.Net.BCrypt.Verify(dto.Code.Trim(), user.EmailVerificationCodeHash))
             {
-                user.RecordFailedEmailVerificationAttempt();
+                user.RecordFailedEmailVerificationAttempt(Utc);
                 await db.SaveChangesAsync();
-                throw new UnauthorizedAccessException("Invalid email or verification code.");
+                user.RequireVerificationAllowed(OtpUse.Activation, Utc);
+                throw WithCooldown(new UnauthorizedAccessException("Invalid email or verification code."), user.EmailResendAt, user.EmailVerificationCodeHash == null, user.EmailVerificationFailedAttempts);
             }
 
             user.ConfirmEmail();
+
             await db.SaveChangesAsync();
 
             return new AuthMessageResponseDto
@@ -210,15 +207,14 @@ namespace CodeCampus.API.Services
             if (user == null || user.IsEmailConfirmed)
                 return genericResponse;
 
-            // مهلة 60 ثانية بين كل طلب لنفس الحساب (الصلاحية الكاملة 15 دقيقة)
-            if (user.EmailVerificationCodeExpiresAt.HasValue &&
-                user.EmailVerificationCodeExpiresAt.Value > DateTime.UtcNow.AddMinutes(14))
+            // The resend deadline is independent of the remaining verification attempts.
+            if (user.ResendIn(OtpUse.Activation, Utc) > 0)
             {
                 return genericResponse;
             }
 
             string code = GenerateSixDigitCode();
-            user.SetEmailVerificationCode(BCrypt.Net.BCrypt.HashPassword(code), DateTime.UtcNow.AddMinutes(15));
+            user.SetEmailVerificationCode(BCrypt.Net.BCrypt.HashPassword(code), Utc.AddMinutes(User.Lifetime(OtpUse.Activation)));
             await db.SaveChangesAsync();
 
             try
@@ -248,7 +244,10 @@ namespace CodeCampus.API.Services
             }
 
             if (user.IsLockedOut)
-                throw new UnauthorizedAccessException("Account is temporarily locked due to multiple failed attempts. Please try again later.");
+            {
+                BCrypt.Net.BCrypt.Verify(dto.Password, DummyPasswordHash);
+                throw new UnauthorizedAccessException("Invalid email or password.");
+            }
 
             if (!BCrypt.Net.BCrypt.Verify(dto.Password, user.PasswordHash))
             {
@@ -260,26 +259,28 @@ namespace CodeCampus.API.Services
             if (!user.IsEmailConfirmed)
                 throw new UnauthorizedAccessException("Please confirm your email address before logging in.");
 
+
+            if (user.IsSuspended) throw new UnauthorizedAccessException("Account suspended.");
             if (!user.IsActive)
                 throw new UnauthorizedAccessException("Account is currently inactive.");
 
             user.ResetFailedLoginAttempts();
 
-            // مهلة 60 ثانية بين إرسال أكواد 2FA لنفس الحساب (الصلاحية الكاملة 5 دقائق)
-            if (user.TwoFactorCodeExpiresAt.HasValue &&
-                user.TwoFactorCodeExpiresAt.Value > DateTime.UtcNow.AddMinutes(4))
+            // The resend deadline is independent of the remaining verification attempts.
+            user.RequireVerificationAllowed(OtpUse.Login, Utc);
+            if (user.ResendIn(OtpUse.Login, Utc) > 0)
             {
                 await db.SaveChangesAsync();
                 return new AuthMessageResponseDto
                 {
                     Email = user.Email,
                     RequiresTwoFactor = true,
-                    Message = "A 2FA verification code was recently sent to your email. Please use it or wait a minute to request a new one."
+                    Message = "A 2FA verification code was recently sent to your email. Please wait before requesting another code."
                 };
             }
 
             string twoFactorCode = GenerateSixDigitCode();
-            user.SetTwoFactorCode(BCrypt.Net.BCrypt.HashPassword(twoFactorCode), DateTime.UtcNow.AddMinutes(5));
+            user.SetTwoFactorCode(BCrypt.Net.BCrypt.HashPassword(twoFactorCode), Utc.AddMinutes(User.Lifetime(OtpUse.Login)));
             await db.SaveChangesAsync();
 
             try
@@ -313,23 +314,27 @@ namespace CodeCampus.API.Services
             if (user.IsLockedOut)
                 throw new UnauthorizedAccessException("Account is temporarily locked. Please try again later.");
 
+            if (user.IsSuspended) throw new UnauthorizedAccessException("Account suspended.");
             if (!user.IsEmailConfirmed || !user.IsActive)
                 throw new UnauthorizedAccessException("Account is not active or email is not confirmed.");
 
+            user.RequireVerificationAllowed(OtpUse.Login, Utc);
             if (string.IsNullOrWhiteSpace(user.TwoFactorCodeHash) ||
                 !user.TwoFactorCodeExpiresAt.HasValue ||
-                user.TwoFactorCodeExpiresAt.Value < DateTime.UtcNow)
+                user.TwoFactorCodeExpiresAt.Value <= Utc)
             {
-                throw new UnauthorizedAccessException("2FA code has expired. Please log in again.");
+                throw WithCooldown(new UnauthorizedAccessException("2FA code has expired. Please log in again."), user.TwoFactorResendAt, true);
             }
 
             if (!BCrypt.Net.BCrypt.Verify(dto.Code.Trim(), user.TwoFactorCodeHash))
             {
-                user.RecordFailedLogin();
+                user.RecordWrongTwoFactorCode(Utc);
                 await db.SaveChangesAsync();
-                throw new UnauthorizedAccessException("Invalid 2FA code.");
+                user.RequireVerificationAllowed(OtpUse.Login, Utc);
+                throw WithCooldown(new UnauthorizedAccessException("Invalid 2FA code."), user.TwoFactorResendAt, user.TwoFactorCodeHash == null, user.TwoFactorErrors);
             }
 
+            user.VerificationSucceeded(OtpUse.Login);
             user.ClearTwoFactorCode();
             user.ResetFailedLoginAttempts();
             await db.SaveChangesAsync();
@@ -339,73 +344,15 @@ namespace CodeCampus.API.Services
 
         public async Task<AuthMessageResponseDto> ForgotPasswordAsync(ForgotPasswordDto dto)
         {
-            string normalizedEmail = dto.Email.Trim().ToLowerInvariant();
-
-            var genericResponse = new AuthMessageResponseDto
-            {
-                Email = normalizedEmail,
-                Message = "If an active, confirmed account matches this email, a 6-digit password reset code has been sent."
-            };
-
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
-            if (user == null || !user.IsEmailConfirmed || !user.IsActive)
-                return genericResponse;
-
-            if (user.PasswordResetCodeExpiresAt.HasValue &&
-                user.PasswordResetCodeExpiresAt.Value > DateTime.UtcNow.AddMinutes(14))
-            {
-                return genericResponse;
-            }
-
-            string resetCode = GenerateSixDigitCode();
-            user.SetPasswordResetCode(
-                BCrypt.Net.BCrypt.HashPassword(resetCode),
-                DateTime.UtcNow.AddMinutes(15)
-            );
-            await db.SaveChangesAsync();
-
-            try
-            {
-                await emailService.SendPasswordResetCodeAsync(user.Email, user.FullName, resetCode);
-            }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Failed to send password reset email for user ID {UserId}.", user.Id);
-                user.ClearPasswordResetCode();
-                await db.SaveChangesAsync();
-            }
-
-            return genericResponse;
+            var user = await LookupAsync(dto);
+            if (user != null) await SendChallengeAsync(user, "reset");
+            return new AuthMessageResponseDto { Message = "If the account matches, a code was sent." };
         }
 
         public async Task<AuthMessageResponseDto> ResetPasswordAsync(ResetPasswordDto dto)
         {
-            string normalizedEmail = dto.Email.Trim().ToLowerInvariant();
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail);
-
-            if (user == null || !user.IsEmailConfirmed || !user.IsActive)
-                throw new UnauthorizedAccessException("Invalid email or reset code.");
-
-            if (string.IsNullOrWhiteSpace(user.PasswordResetCodeHash) ||
-                !user.PasswordResetCodeExpiresAt.HasValue ||
-                user.PasswordResetCodeExpiresAt.Value < DateTime.UtcNow)
-            {
-                throw new UnauthorizedAccessException("Invalid or expired reset code. Please request a new one.");
-            }
-
-            if (user.PasswordResetFailedAttempts >= 5)
-            {
-                user.ClearPasswordResetCode();
-                await db.SaveChangesAsync();
-                throw new UnauthorizedAccessException("Too many invalid attempts. Please request a new reset code.");
-            }
-
-            if (!BCrypt.Net.BCrypt.Verify(dto.Code.Trim(), user.PasswordResetCodeHash))
-            {
-                user.RecordFailedPasswordResetAttempt();
-                await db.SaveChangesAsync();
-                throw new UnauthorizedAccessException("Invalid or expired reset code.");
-            }
+            var user = await LookupAsync(dto) ?? throw new ArgumentException("Invalid reset ticket.");
+            CheckTicket(user, dto.Ticket, "reset");
 
             if (BCrypt.Net.BCrypt.Verify(dto.NewPassword, user.PasswordHash))
                 throw new ArgumentException("New password must be different from your current password.");
@@ -432,6 +379,7 @@ namespace CodeCampus.API.Services
             if (user == null || !user.IsActive)
                 throw new UnauthorizedAccessException("Account is not active or was not found.");
 
+            CheckTicket(user, dto.Ticket, "change");
             if (!BCrypt.Net.BCrypt.Verify(dto.CurrentPassword, user.PasswordHash))
                 throw new ArgumentException("Current password is incorrect.");
 
@@ -471,6 +419,7 @@ namespace CodeCampus.API.Services
                 IsActive = user.IsActive,
                 IsEmailConfirmed = user.IsEmailConfirmed,
                 CreatedAt = user.CreatedAt,
+                EmployeeNumber = (user as Instructor)?.EmployeeNumber,
                 StudentNumber = user is Student student ? student.StudentNumber : null
             };
         }
@@ -481,8 +430,7 @@ namespace CodeCampus.API.Services
             if (student == null || !student.IsActive)
                 throw new UnauthorizedAccessException("Student account was not found or is inactive.");
 
-            if (!string.IsNullOrWhiteSpace(student.StudentNumber))
-                throw new InvalidOperationException("A student number has already been set for this account.");
+            ValidateAcademic(student.Email, dto.StudentNumber.Trim());
 
             string number = dto.StudentNumber.Trim();
             if (string.IsNullOrWhiteSpace(number))
@@ -519,7 +467,7 @@ namespace CodeCampus.API.Services
             string verificationCode = GenerateSixDigitCode();
             user.SetEmailVerificationCode(
                 BCrypt.Net.BCrypt.HashPassword(verificationCode),
-                DateTime.UtcNow.AddMinutes(15)
+                Utc.AddMinutes(User.Lifetime(OtpUse.Activation))
             );
 
             addAction();

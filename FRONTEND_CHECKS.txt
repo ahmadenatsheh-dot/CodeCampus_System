@@ -1,0 +1,19 @@
+PASS cover
+PASS live UI
+PASS directory
+PASS preview
+PASS score
+PASS homework
+PASS second process sees shared cover
+PASS last admin protection
+PASS live monitoring, restoration and release
+PASS multi-assignment
+PASS multi section exam and draft
+PASS manual transition and archive
+PASS offline recovery
+PASS clipboard
+PASS closed
+PASS archived student grade visibility and event privacy
+PASS ban, revoke, audit
+PASS scheduled activation + automatic ban expiry
+Preview Chromium 21 paths x 5 widths x 2 languages x 2 themes. No body overflow or JS errors detected.

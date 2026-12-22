@@ -1,0 +1,52 @@
+name: verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_ROOT_HOST: "%"
+        ports: [3306:3306]
+        options: --health-cmd="mysqladmin ping" --health-interval=5s --health-retries=25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build CodeCampus.slnx -c Release -m:1
+      - run: dotnet run --no-build -c Release --project Checks
+        env:
+          CODECAMPUS_TEST_MYSQL: Server=127.0.0.1;User=root
+      - run: for f in CodeCampus.API/wwwroot/*.js; do node --check "$f"; done
+      - run: dotnet package list --vulnerable --include-transitive --format json > audit.json && python tests/audit.py
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+      - run: docker build -t campus:ci .
+      - uses: aquasecurity/trivy-action@0.33.1
+        with:
+          image-ref: campus:ci
+          severity: HIGH,CRITICAL
+          exit-code: "1"
+  codeql:
+    permissions: {security-events: write, contents: read, actions: read}
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        language: [csharp, javascript-typescript, python]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@v3

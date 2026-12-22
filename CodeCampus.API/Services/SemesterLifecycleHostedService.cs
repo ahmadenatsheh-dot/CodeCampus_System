@@ -21,7 +21,7 @@ namespace CodeCampus.API.Services
         {
             await SynchronizeAsync(stoppingToken);
 
-            using var timer = new PeriodicTimer(TimeSpan.FromHours(6));
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
             while (await timer.WaitForNextTickAsync(stoppingToken))
                 await SynchronizeAsync(stoppingToken);
         }

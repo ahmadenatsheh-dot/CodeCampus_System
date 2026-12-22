@@ -6,6 +6,18 @@ namespace CodeCampus.API.Models
 {
     public class Exam
     {
+        public DateTime? PublishAt { get; private set; }
+
+        public void SchedulePublication(DateTime? when)
+        {
+            EnsureDraft();
+            if (when.HasValue && (when.Value <= DateTime.UtcNow || when.Value.Kind != DateTimeKind.Utc ||
+                (EndTime.HasValue && when.Value >= EndTime.Value)))
+                throw new ArgumentException("Publication must be in the future and before the latest start.");
+            PublishAt = when;
+        }
+
+        public bool HoldGrades { get; set; }
         private int id;
         private int sectionId;
         private string title = string.Empty;
@@ -217,6 +229,7 @@ namespace CodeCampus.API.Models
                     "Cannot publish an expired exam.");
             }
 
+            PublishAt = null;
             Status = ExamStatus.Published;
         }
 
@@ -258,9 +271,9 @@ namespace CodeCampus.API.Models
             (!EndTime.HasValue ||
              DateTime.UtcNow <= EndTime.Value);
         //علاقة الامتحان بعدد المحاولات
-        public ICollection<ExamAttempt> Attempts { get; set; }
+        public ICollection<ExamAttempt> Attempts { get; set; } = new List<ExamAttempt>();
         //علاقة الامتحان بالاسئلة
-        public ICollection<Question> Questions { get; set; }
+        public ICollection<Question> Questions { get; set; } = new List<Question>();
         //علاقة الامتحان بالشعبة
         [ForeignKey(nameof(SectionId))]
         public Section? Section { get; private set; }

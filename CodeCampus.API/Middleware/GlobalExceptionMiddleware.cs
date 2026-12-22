@@ -76,6 +76,17 @@ namespace CodeCampus.API.Middleware
                     statusCode, context.Request.Method, context.Request.Path, ex.Message, context.TraceIdentifier);
             }
 
+            if (ex is CodeCampus.API.Models.OtpBlockedException blocked)
+            {
+                context.Response.Headers.RetryAfter = blocked.Seconds.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                context.Response.Headers["X-OTP-Blocked"] = "1";
+            }
+            if (ex.Data["OtpRemaining"] is int attempts)
+                context.Response.Headers["X-OTP-Remaining"] = attempts.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (ex.Data["OtpExpired"] is true)
+                context.Response.Headers["X-OTP-Expired"] = "1";
+            if (ex.Data["OtpWait"] is int wait)
+                context.Response.Headers["X-OTP-Wait"] = wait.ToString(System.Globalization.CultureInfo.InvariantCulture);
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = "application/json";
 
@@ -85,9 +96,7 @@ namespace CodeCampus.API.Middleware
                 Title = title,
                 Message = message,
                 TraceId = context.TraceIdentifier,
-                Details = _env.IsDevelopment() && statusCode >= StatusCodes.Status500InternalServerError
-                    ? ex.ToString()
-                    : null
+                Code=(context.Request.Path.StartsWithSegments("/api/Auth")?"auth":context.Request.Path.StartsWithSegments("/api/coursework")?"coursework":"request")+"."+statusCode
             };
 
             string json = JsonSerializer.Serialize(response, JsonOptions);
@@ -100,6 +109,8 @@ namespace CodeCampus.API.Middleware
 
             return ex switch
             {
+                CodeCampus.API.Models.OtpBlockedException =>
+                    (429, "Too Many Requests", "Verification temporarily paused."),
                 ArgumentException argEx => (
                     StatusCodes.Status400BadRequest,
                     "Bad Request",
@@ -151,7 +162,7 @@ namespace CodeCampus.API.Middleware
             public string Title { get; init; } = string.Empty;
             public string Message { get; init; } = string.Empty;
             public string TraceId { get; init; } = string.Empty;
-            public string? Details { get; init; }
+            public string? Code { get; init; }
         }
     }
 }

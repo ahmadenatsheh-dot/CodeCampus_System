@@ -1,4 +1,5 @@
-﻿using System.Security.Claims;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -48,11 +49,11 @@ namespace CodeCampus.API.Controllers
             if (!TryGetCurrentUserId(out int studentId))
                 return Unauthorized(new { message = "Invalid user identity in token." });
 
-            var attempt = await attemptService.RecordViolationAsync(attemptId, studentId, dto.Type);
+            var attempt = await attemptService.RecordViolationAsync(attemptId, studentId, dto.Type, dto.EventKey);
             if (attempt == null)
                 return NotFound(new { message = $"Attempt with ID '{attemptId}' was not found." });
 
-            return Ok(attempt);
+            return Ok(new { attempt.IsSubmitted });
         }
 
         [Authorize(Roles = "Student")]
@@ -81,6 +82,22 @@ namespace CodeCampus.API.Controllers
                 return NotFound(new { message = $"Attempt with ID '{attemptId}' was not found." });
 
             return Ok(attempt);
+        }
+
+        [Authorize(Roles="Student"),HttpGet("{id:int}/resume")]
+        public async Task<IActionResult> Resume(int id,[FromServices] webapi_new.AppDbContext db)
+        {
+            if(!TryGetCurrentUserId(out int uid))return Unauthorized();
+            var e=await db.ExamAttempts.Where(a=>a.Id==id&&a.StudentId==uid&&!a.IsSubmitted&&a.ExpiresAt>DateTime.UtcNow)
+              .Select(a=>new {a.Exam!.Id,a.Exam.Title,a.Exam.StartTime,a.Exam.EndTime,a.Exam.SectionId,a.Exam.DurationInMinutes,a.Exam.MaxAttempts}).SingleOrDefaultAsync();
+            return e==null?NotFound():Ok(e);
+        }
+        [Authorize(Roles="Student"),HttpPost("{id:int}/pulse")]
+        public async Task<IActionResult> Pulse(int id,[FromServices] webapi_new.AppDbContext db)
+        {
+            if(!TryGetCurrentUserId(out int uid))return Unauthorized();
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE AttemptContext c JOIN ExamAttempts a ON a.Id=c.AttemptId SET c.LastSeen=UTC_TIMESTAMP(6) WHERE a.Id={id} AND a.StudentId={uid} AND a.IsSubmitted=0 AND a.ExpiresAt>UTC_TIMESTAMP(6)");
+            return NoContent();
         }
 
         private bool TryGetCurrentUserId(out int userId)

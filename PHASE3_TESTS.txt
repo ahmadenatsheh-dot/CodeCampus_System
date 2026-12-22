@@ -1,0 +1,13 @@
+Release build 0 warnings, 0 errors. Local MySQL 8.4, Chromium and test SMTP. See CHECKS.txt for service checks.
+PASS course + section
+PASS draft + planner
+PASS batch + manual publication
+PASS homework
+PASS submit homework
+PASS submit exam
+PASS closed regrade
+PASS homework regrade
+PASS scheduled
+PASS back to manual
+PASS same number and targeted edit
+Preview layout: 10 screens, widths 320 / 390 / 768 / 1024 / 1440, Arabic / English, light / dark. No horizontal document overflow detected. Tested Back and switching languages while editing choices and dates.

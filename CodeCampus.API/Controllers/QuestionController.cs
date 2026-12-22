@@ -12,9 +12,25 @@ namespace CodeCampus.API.Controllers
     {
         private readonly IQuestionService questionService;
 
-        public QuestionController(IQuestionService questionService)
+        public QuestionController(IQuestionService questionService, webapi_new.AppDbContext db)
         {
             this.questionService = questionService;
+            this.db = db;
+        }
+
+        private readonly webapi_new.AppDbContext db;
+        [HttpPost("batch"), Authorize(Roles="Admin,Instructor")]
+        public async Task<IActionResult> Batch([FromBody] List<CreateQuestionDto> items)
+        {
+            if(!TryGetCurrentUserId(out int userId)) return Unauthorized();
+            return Ok(await questionService.CreateBatchAsync(items,userId,User.IsInRole("Admin")));
+        }
+
+        [HttpPut("{id:int}/key"), Authorize(Roles="Admin,Instructor")]
+        public async Task<IActionResult> Correct(int id, [FromBody] string key)
+        {
+            if(!TryGetCurrentUserId(out int userId)) return Unauthorized();
+            return Ok(new {updated=await AnswerKeys.RegradeAsync(db,id,key,userId,User.IsInRole("Admin"))});
         }
 
         [Authorize(Roles = "Admin,Instructor")]

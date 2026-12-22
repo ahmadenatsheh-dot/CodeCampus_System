@@ -43,7 +43,7 @@ namespace CodeCampus.API.Controllers
         {
             var semester = await semesterService.GetActiveSemesterAsync();
             if (semester == null)
-                return NotFound("No active semester found.");
+                return Ok(new {id=0,isActive=false});
 
             return Ok(semester);
         }

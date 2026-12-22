@@ -1,0 +1,59 @@
+PASS migrations
+PASS automatic semester
+PASS teacher receives join code
+PASS code hidden from Admin outside owner role
+PASS code hidden from Student outside owner role
+PASS code hidden from Instructor outside owner role
+PASS no registration code for admin-created accounts
+PASS first login requires code instructor@campus.edu
+PASS code accepted instructor@campus.edu
+PASS first login requires code other@campus.edu
+PASS code accepted other@campus.edu
+PASS first login requires code new@campus.edu
+PASS code accepted new@campus.edu
+PASS email enrollment
+PASS profile student number
+PASS partial number rejected
+PASS personal domain rejected
+PASS mismatched email and staff number
+PASS staff recovery by number
+PASS incorrect reset code
+PASS one-time code
+PASS wrong ticket purpose
+PASS one-time ticket
+PASS change requires verification
+PASS hidden draft
+PASS inactive section rejected
+PASS concurrent start
+PASS full duration
+PASS hidden grades on save false
+PASS hidden grades on save true
+PASS hidden grade on read
+PASS expired attempt scored
+PASS idempotent worker
+PASS immutable submission
+PASS course delegated by email
+PASS admin owns a section
+PASS display name and client input cannot reassign owner
+PASS other instructor cannot edit admin section
+PASS unassigned instructor cannot create section
+PASS student email and number deduplicated
+PASS per instructor course code uniqueness
+PASS same number independent owners
+PASS other instructor blocked
+PASS invalid true false key
+PASS all attempts regraded after close
+PASS score decrease and increase
+PASS regrading keeps scores hidden
+PASS homework regrade both directions and hold
+PASS batch validation
+PASS bad batch not partially saved
+PASS future and manual drafts remain hidden
+PASS scheduled publication once
+PASS only published exam visible
+PASS manual publication
+PASS schedule can return to manual draft
+PASS publication after entry window rejected
+PASS code without key graded manually
+PASS code matching respects case
+PASS exact code match

@@ -6,6 +6,8 @@ namespace CodeCampus.API.Models
 {
     public class Section
     {
+        [System.ComponentModel.DataAnnotations.MaxLength(100)]
+        public string? DisplayName { get; set; }
         private int id;
         private int courseId;
         private int semesterId;
@@ -138,7 +140,7 @@ namespace CodeCampus.API.Models
             });
         }
         //علاقة الشعبة بالتسجيل
-        public ICollection<Enrollment> Enrollments { get; set; }
+        public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
         //علاقة الشعبة بالكورس
         [ForeignKey(nameof(CourseId))]
         public Course? Course { get; private set; }
@@ -146,9 +148,9 @@ namespace CodeCampus.API.Models
         [ForeignKey(nameof(SemesterId))]
         public Semester? Semester { get; private set; }
         //علاقة الشعبة بالامتحانات
-        public ICollection<Exam> Exams { get; set; }
+        public ICollection<Exam> Exams { get; set; } = new List<Exam>();
 
         [ForeignKey(nameof(InstructorId))]
-        public Instructor? Instructor { get; private set; }
+        public User? Instructor { get; private set; }
     }
 }

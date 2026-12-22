@@ -4,6 +4,7 @@ namespace CodeCampus.API.DTOs
 {
     public record CreateCourseDto
     {
+        [StringLength(254)] public string? InstructorKey { get; init; }
         [Required(ErrorMessage = "Course name is required.")]
         [StringLength(100, MinimumLength = 3, ErrorMessage = "Course name must be between 3 and 100 characters.")]
         public string CourseName { get; init; } = string.Empty;

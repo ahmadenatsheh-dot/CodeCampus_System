@@ -5,7 +5,7 @@ using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.Models
 {
-    public abstract class User
+    public abstract partial class User
     {
         private int id;
         private string fullName = string.Empty;
@@ -50,8 +50,7 @@ namespace CodeCampus.API.Models
             {
                 if (string.IsNullOrWhiteSpace(value))
                     throw new ArgumentException("Full name cannot be empty.");
-                string cleanName = value.Trim().ToLowerInvariant();
-                fullName = CultureInfo.InvariantCulture.TextInfo.ToTitleCase(cleanName);
+                fullName = value.Trim();
             }
         }
 
@@ -101,6 +100,20 @@ namespace CodeCampus.API.Models
             protected set { role = value; }
         }
 
+        public bool Suspended { get; private set; }
+        public DateTime? SuspendedUntil { get; private set; }
+        [NotMapped] public bool IsSuspended => Suspended && (SuspendedUntil == null || SuspendedUntil > DateTime.UtcNow);
+
+        internal void ExpireSuspension() { Suspended=false; SuspendedUntil=null; }
+        public void SetSuspension(bool blocked, DateTime? until)
+        {
+            Suspended = blocked;
+            SuspendedUntil = blocked ? until : null;
+            IncrementTokenVersion();
+            ClearTwoFactorCode();
+            ClearPasswordResetCode();
+        }
+
         // JWT Revocation
         public int TokenVersion { get; private set; } = 1;
 
@@ -108,6 +121,7 @@ namespace CodeCampus.API.Models
         public bool IsEmailConfirmed { get; private set; }
         public string? EmailVerificationCodeHash { get; private set; }
         public DateTime? EmailVerificationCodeExpiresAt { get; private set; }
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
         public int EmailVerificationFailedAttempts { get; private set; }
 
         // Two-Factor Authentication (2FA)
@@ -118,6 +132,7 @@ namespace CodeCampus.API.Models
         // Password Reset
         public string? PasswordResetCodeHash { get; private set; }
         public DateTime? PasswordResetCodeExpiresAt { get; private set; }
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
         public int PasswordResetFailedAttempts { get; private set; }
 
         // Brute-force Lockout Protection
@@ -145,24 +160,38 @@ namespace CodeCampus.API.Models
             this.IncrementTokenVersion();
         }
 
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public DateTime? EmailResendAt { get; private set; }
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public DateTime? RecoveryResendAt { get; private set; }
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public DateTime? TwoFactorResendAt { get; private set; }
+        [System.ComponentModel.DataAnnotations.ConcurrencyCheck]
+        public int TwoFactorErrors { get; private set; }
+
+        public void RecordWrongTwoFactorCode(DateTime now)
+        {
+            if (++TwoFactorErrors >= 3) TwoFactorCodeHash = null;
+            CountFailure(OtpUse.Login, now);
+        }
+
         public void SetEmailVerificationCode(string codeHash, DateTime expiresAt)
         {
+            EmailResendAt = Issue(OtpUse.Activation, expiresAt);
             this.EmailVerificationCodeHash = codeHash;
             this.EmailVerificationCodeExpiresAt = expiresAt;
             this.EmailVerificationFailedAttempts = 0;
         }
 
-        public void RecordFailedEmailVerificationAttempt(int maxAttempts = 5)
+        public void RecordFailedEmailVerificationAttempt(DateTime now)
         {
-            this.EmailVerificationFailedAttempts++;
-            if (this.EmailVerificationFailedAttempts >= maxAttempts)
-            {
-                this.ClearEmailVerificationCode();
-            }
+            if (++EmailVerificationFailedAttempts >= 3) EmailVerificationCodeHash = null;
+            CountFailure(OtpUse.Activation, now);
         }
 
         public void ClearEmailVerificationCode()
         {
+            EmailResendAt = null;
             this.EmailVerificationCodeHash = null;
             this.EmailVerificationCodeExpiresAt = null;
             this.EmailVerificationFailedAttempts = 0;
@@ -170,6 +199,7 @@ namespace CodeCampus.API.Models
 
         public void ConfirmEmail()
         {
+            VerificationSucceeded(OtpUse.Activation);
             this.IsEmailConfirmed = true;
             this.IsActive = true;
             this.ClearEmailVerificationCode();
@@ -177,12 +207,16 @@ namespace CodeCampus.API.Models
 
         public void SetTwoFactorCode(string codeHash, DateTime expiresAt)
         {
+            TwoFactorResendAt = Issue(OtpUse.Login, expiresAt);
+            TwoFactorErrors = 0;
             this.TwoFactorCodeHash = codeHash;
             this.TwoFactorCodeExpiresAt = expiresAt;
         }
 
         public void ClearTwoFactorCode()
         {
+            TwoFactorResendAt = null;
+            TwoFactorErrors = 0;
             this.TwoFactorCodeHash = null;
             this.TwoFactorCodeExpiresAt = null;
         }
@@ -209,22 +243,26 @@ namespace CodeCampus.API.Models
             if (string.IsNullOrWhiteSpace(codeHash))
                 throw new ArgumentException("Password reset code hash cannot be empty.", nameof(codeHash));
 
+            RecoveryResendAt = codeHash.Contains(":otp:", StringComparison.Ordinal)
+                ? Issue(RecoveryUse(codeHash), expiresAt) : null;
             PasswordResetCodeHash = codeHash;
             PasswordResetCodeExpiresAt = expiresAt;
             PasswordResetFailedAttempts = 0;
         }
 
-        public void RecordFailedPasswordResetAttempt(int maxAttempts = 5)
+        public static OtpUse RecoveryUse(string purpose) =>
+            purpose.StartsWith("link-", StringComparison.Ordinal) ? OtpUse.Link :
+            purpose.StartsWith("change", StringComparison.Ordinal) ? OtpUse.Change : OtpUse.Reset;
+
+        public void RecordFailedPasswordResetAttempt(OtpUse use, DateTime now)
         {
-            PasswordResetFailedAttempts++;
-            if (PasswordResetFailedAttempts >= maxAttempts)
-            {
-                ClearPasswordResetCode();
-            }
+            if (++PasswordResetFailedAttempts >= 3) PasswordResetCodeHash = null;
+            CountFailure(use, now);
         }
 
         public void ClearPasswordResetCode()
         {
+            RecoveryResendAt = null;
             PasswordResetCodeHash = null;
             PasswordResetCodeExpiresAt = null;
             PasswordResetFailedAttempts = 0;

@@ -1,0 +1,46 @@
+x-app: &app
+  build: .
+  environment:
+    ConnectionStrings__Connection: "Server=db;Database=campus;User=campus;Password=${MYSQL_PASSWORD:?set alphanumeric password}"
+    Jwt__Key: "${JWT_KEY:?generate random key}"
+    AdminSeed__FullName: "${ADMIN_NAME:-Campus Administrator}"
+    AdminSeed__Email: "${ADMIN_EMAIL:?set local administrator email}"
+    AdminSeed__Password: "${ADMIN_PASSWORD:?set local administrator password}"
+    Smtp__Host: mail
+    Smtp__Username: campus@example.test
+    Smtp__Password: local-only
+    Smtp__EnableSsl: "false"
+    Smtp__Port: "1025"
+    Smtp__FromEmail: campus@example.test
+services:
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_PASSWORD: "${MYSQL_PASSWORD}"
+      MYSQL_USER: campus
+      MYSQL_DATABASE: campus
+    volumes: [mysql-data:/var/lib/mysql]
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","127.0.0.1"]
+      interval: 5s
+      timeout: 4s
+      retries: 40
+  mail:
+    image: axllent/mailpit:latest
+    ports: ["127.0.0.1:8025:8025"]
+  migrate:
+    <<: *app
+    command: ["--migrate-only=true"]
+    depends_on:
+      db: {condition: service_healthy}
+  web:
+    <<: *app
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      mail: {condition: service_started}
+    ports: ["127.0.0.1:8080:8080"]
+    volumes: [media:/app/App_Data]
+volumes:
+  mysql-data:
+  media:

@@ -23,6 +23,7 @@ namespace CodeCampus.API.Models
             this.SelectedAnswer = selectedAnswer;
         }
 
+        public int Revision {get;set;}
         public int Id
         {
             get { return id; }
@@ -98,7 +99,7 @@ namespace CodeCampus.API.Models
                 return;
             }
 
-            if (question.QuestionType == QuestionType.Coding)
+            if (question.QuestionType == QuestionType.Coding && !question.ExactCodeMatch)
             {
                 this.IsCorrect = null;
                 this.EarnedMarks = null;
@@ -109,7 +110,8 @@ namespace CodeCampus.API.Models
                 throw new InvalidOperationException("Non-coding question must have a defined correct answer for auto-grading.");
 
             bool matched = this.SelectedAnswer.Trim()
-                .Equals(question.CorrectAnswer.Trim(), StringComparison.OrdinalIgnoreCase);
+                .Replace("\r\n","\n").Equals(question.CorrectAnswer.Trim().Replace("\r\n","\n"),
+                    question.ExactCodeMatch ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
             this.IsCorrect = matched;
             this.EarnedMarks = matched ? question.Marks : 0;

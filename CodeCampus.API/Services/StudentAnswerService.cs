@@ -1,4 +1,4 @@
-﻿﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +17,8 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayStudentAnswerDto> SaveOrUpdateAnswerAsync(int studentId, SubmitAnswerDto dto)
         {
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await AttemptLock.AcquireAsync(db, dto.ExamAttemptId);
             var attempt = await db.ExamAttempts
                 .Include(a => a.Exam)
                 .FirstOrDefaultAsync(a => a.Id == dto.ExamAttemptId);
@@ -30,6 +32,11 @@ namespace CodeCampus.API.Services
             if (attempt.Exam == null || attempt.Exam.Status != ExamStatus.Published)
                 throw new InvalidOperationException("Cannot submit or modify answers because this exam is no longer open.");
 
+            if (!await db.Enrollments.AnyAsync(e => e.StudentId == studentId && e.IsActive &&
+                e.SectionId == (attempt.OriginSection??attempt.Exam.SectionId) && e.Section != null && e.Section.IsActive &&
+                e.Section.Semester != null))
+                throw new UnauthorizedAccessException("Active enrollment in the current semester is required.");
+
             var question = await db.Questions.FirstOrDefaultAsync(q => q.Id == dto.QuestionId);
             if (question == null)
                 throw new KeyNotFoundException($"Question with ID '{dto.QuestionId}' was not found.");
@@ -40,6 +47,11 @@ namespace CodeCampus.API.Services
             var existing = await db.StudentAnswers.FirstOrDefaultAsync(a =>
                 a.ExamAttemptId == dto.ExamAttemptId && a.QuestionId == dto.QuestionId);
 
+            if(attempt.IsClosed)throw new InvalidOperationException("Cannot edit after submission or time expiration.");
+            if (dto.Revision!=(existing?.Revision??0)){
+                if(existing!=null && existing.SelectedAnswer==dto.SelectedAnswer)return MapPending(existing);
+                throw new InvalidOperationException("Stale answer revision.");
+            }
             if (existing == null)
             {
                 if (attempt.IsClosed)
@@ -55,12 +67,20 @@ namespace CodeCampus.API.Services
                 existing.AutoGrade(question);
             }
 
+            existing.Revision++;
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE AttemptContext SET LastSeen=UTC_TIMESTAMP(6) WHERE AttemptId={attempt.Id}");
             await db.SaveChangesAsync();
-            return MapToDisplayDto(existing);
+            await tx.CommitAsync();
+            return MapPending(existing);
         }
 
         public async Task<DisplayStudentAnswerDto?> ManualGradeAsync(int answerId, GradeAnswerDto dto, int actorUserId, bool isAdmin)
         {
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+            var attemptId = await db.StudentAnswers.Where(a => a.Id == answerId)
+                .Select(a => (int?)a.ExamAttemptId).SingleOrDefaultAsync();
+            if (attemptId == null) return null;
+            await AttemptLock.AcquireAsync(db, attemptId.Value);
             var answer = await db.StudentAnswers
                 .Include(a => a.Question)
                 .Include(a => a.ExamAttempt)
@@ -77,6 +97,9 @@ namespace CodeCampus.API.Services
             if (answer.Question == null)
                 throw new KeyNotFoundException($"Question associated with answer ID '{answerId}' was not found.");
 
+            if (answer.ExamAttempt?.IsSubmitted != true)
+                throw new InvalidOperationException("Wait for submission before grading.");
+            var prior=answer.ExamAttempt.TotalScore;var earned=answer.EarnedMarks;
             answer.GradeCodingByAdmin(dto.MarksAwarded, answer.Question);
 
             if (answer.ExamAttempt != null && answer.ExamAttempt.IsClosed)
@@ -86,10 +109,13 @@ namespace CodeCampus.API.Services
                     .ToListAsync();
 
                 answer.ExamAttempt.RecalculateTotalScore(attemptAnswers);
+                await db.Write("answer",answer.Id,"manual",actorUserId,earned,answer.EarnedMarks);
+                await db.Write("attempt",answer.ExamAttemptId,"manual question",actorUserId,prior,answer.ExamAttempt.TotalScore);
             }
 
             await db.SaveChangesAsync();
 
+            await tx.CommitAsync();
             return MapToDisplayDto(answer);
         }
 
@@ -115,28 +141,28 @@ namespace CodeCampus.API.Services
                 .Where(a => a.ExamAttemptId == attemptId)
                 .ToListAsync();
 
-            if (actorRole == "Student" && !attempt.IsSubmitted)
+            if (actorRole == "Student" && (!attempt.IsSubmitted || attempt.Exam?.HoldGrades != false))
             {
-                return answers.Select(a => new DisplayStudentAnswerDto
-                {
-                    Id = a.Id,
-                    ExamAttemptId = a.ExamAttemptId,
-                    QuestionId = a.QuestionId,
-                    SelectedAnswer = a.SelectedAnswer,
-                    IsCorrect = null,
-                    EarnedMarks = null
-                });
+                return answers.Select(MapPending);
             }
 
             return answers.Select(MapToDisplayDto);
         }
+
+        private static DisplayStudentAnswerDto MapPending(StudentAnswer a) => new()
+        {
+            Id = a.Id,
+            ExamAttemptId = a.ExamAttemptId,
+            QuestionId = a.QuestionId,
+            Revision=a.Revision, SelectedAnswer = a.SelectedAnswer
+        };
 
         private static DisplayStudentAnswerDto MapToDisplayDto(StudentAnswer a) => new()
         {
             Id = a.Id,
             ExamAttemptId = a.ExamAttemptId,
             QuestionId = a.QuestionId,
-            SelectedAnswer = a.SelectedAnswer,
+            Revision=a.Revision, SelectedAnswer = a.SelectedAnswer,
             IsCorrect = a.IsCorrect,
             EarnedMarks = a.EarnedMarks
         };

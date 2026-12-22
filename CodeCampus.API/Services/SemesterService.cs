@@ -19,32 +19,8 @@ namespace CodeCampus.API.Services
         // Old semesters are archived by setting IsActive=false; records are never deleted.
         public async Task<DisplaySemesterDto> SynchronizeCurrentSemesterAsync()
         {
-            await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-
-            var current = Semester.CreateCurrent();
-            var semester = await db.Semesters.FirstOrDefaultAsync(s =>
-                s.Type == current.Type && s.StartDate == current.StartDate);
-
-            if (semester == null)
-            {
-                semester = current;
-                db.Semesters.Add(semester);
-            }
-
-            var activeSemesters = await db.Semesters
-                .Where(s => s.IsActive && s.Id != semester.Id)
-                .ToListAsync();
-
-            foreach (var oldSemester in activeSemesters)
-                oldSemester.Deactivate();
-
-            if (!semester.IsActive)
-                semester.Activate();
-
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-
-            return MapToDisplayDto(semester);
+            var semester=await TermCalendar.Transition(db);
+            return semester==null?new DisplaySemesterDto():MapToDisplayDto(semester);
         }
 
         public async Task<DisplaySemesterDto?> GetSemesterByIdAsync(int semesterId)

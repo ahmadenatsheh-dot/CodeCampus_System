@@ -5,6 +5,10 @@ namespace CodeCampus.API.Models_Users
 {
     public class Instructor : User
     {
+        [System.ComponentModel.DataAnnotations.MaxLength(32)]
+        public string? EmployeeNumber { get; set; }
+
+
         private Instructor() : base()
         {
             this.Role = UserRole.Instructor;
@@ -15,6 +19,5 @@ namespace CodeCampus.API.Models_Users
         {
         }
 
-        public ICollection<Section> Sections { get; set; } = new List<Section>();
     }
 }

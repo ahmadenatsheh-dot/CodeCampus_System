@@ -11,13 +11,38 @@ namespace webapi_new
         {
         }
 
+        public DbSet<ExamEvent> ExamEvents => Set<ExamEvent>();
+        public DbSet<AccountAction> AccountActions => Set<AccountAction>();
+        public DbSet<Assignment> Assignments => Set<Assignment>();
+        public DbSet<HomeworkSubmission> HomeworkSubmissions => Set<HomeworkSubmission>();
+
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            modelBuilder.Entity<Course>().HasIndex(c => c.CourseCode).IsUnique();
+            modelBuilder.Entity<AccountAction>().HasIndex(a=>new {a.UserId,a.Id});
+            modelBuilder.Entity<ExamEvent>().HasIndex(a=>new {a.AttemptId,a.EventKey}).IsUnique();
+            modelBuilder.Entity<ExamEvent>().HasIndex(a=>new {a.AttemptId,a.Id});
+            modelBuilder.Entity<User>().Property(u=>u.FullName).HasColumnType("longtext");
+            modelBuilder.Entity<User>().HasIndex(u=>new {u.FullName,u.Id}).HasPrefixLength(100,0);
+            modelBuilder.Entity<User>().HasIndex(u=>new {u.Role,u.FullName,u.Id}).HasPrefixLength(0,100,0);
+            modelBuilder.Entity<User>().HasIndex(u=>new {u.Suspended,u.SuspendedUntil});
+            modelBuilder.Entity<ExamAttempt>().HasIndex(a=>new {a.ExamId,a.IsSubmitted,a.StudentId});
+            modelBuilder.Entity<ExamAttempt>().HasIndex(a=>new {a.IsSubmitted,a.ExpiresAt});
+            modelBuilder.Entity<HomeworkSubmission>().HasIndex(x => new { x.AssignmentId, x.StudentId }).IsUnique();
+            modelBuilder.Entity<Assignment>().HasIndex(a => new { a.Status, a.PublishAt });
+            modelBuilder.Entity<Assignment>().Property(a => a.Status).HasDefaultValue(CodeCampus.API.Enums.ExamStatus.Published);
+            modelBuilder.Entity<Assignment>().HasOne(x => x.Section).WithMany().HasForeignKey(x => x.SectionId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<HomeworkSubmission>().HasOne(x => x.Student).WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Course>().HasOne(c => c.Owner).WithMany().HasForeignKey(c => c.InstructorId).OnDelete(DeleteBehavior.Restrict);
+            modelBuilder.Entity<Course>().HasMany(c => c.TeachingTeam).WithMany().UsingEntity("CourseStaff");
+            modelBuilder.Entity<Course>().HasIndex(c => new { c.InstructorId, c.CourseCode }).IsUnique();
 
             modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
-            modelBuilder.Entity<User>().Property(u => u.TokenVersion).HasDefaultValue(1);
+            modelBuilder.Entity<User>().Property(u => u.TokenVersion).HasDefaultValue(1).IsConcurrencyToken();
 
+            modelBuilder.Entity<Instructor>().HasIndex(i => i.EmployeeNumber).IsUnique();
+            modelBuilder.Entity<User>().Property(u => u.PasswordResetCodeHash).IsConcurrencyToken();
+            modelBuilder.Entity<User>().Property(u => u.TwoFactorCodeHash).IsConcurrencyToken();
+            modelBuilder.Entity<User>().Property(u => u.PasswordResetFailedAttempts).IsConcurrencyToken();
             modelBuilder.Entity<Student>().HasIndex(s => s.StudentNumber).IsUnique();
 
             modelBuilder.Entity<Section>().HasIndex(s => s.JoinCode).IsUnique();
@@ -29,6 +54,8 @@ namespace webapi_new
                 .HasIndex(e => new { e.StudentId, e.SectionId })
                 .IsUnique();
 
+            modelBuilder.Entity<Exam>().HasIndex(e => new { e.Status, e.PublishAt });
+            modelBuilder.Entity<Exam>().Property(e => e.Status).IsConcurrencyToken();
             modelBuilder.Entity<Exam>().Property(e => e.Title).HasMaxLength(150);
             modelBuilder.Entity<Exam>()
                 .HasIndex(e => new { e.SectionId, e.Title })
@@ -107,25 +134,25 @@ namespace webapi_new
 
             modelBuilder.Entity<Section>()
                 .HasOne(s => s.Instructor)
-                .WithMany(i => i.Sections)
+                .WithMany()
                 .HasForeignKey(s => s.InstructorId)
                 .OnDelete(DeleteBehavior.Restrict);
         }
 
-        public DbSet<Exam> Exams { get; set; }
-        public DbSet<Student> Students { get; set; }
-        public DbSet<ExamAttempt> ExamAttempts { get; set; }
-        public DbSet<Question> Questions { get; set; }
-        public DbSet<StudentAnswer> StudentAnswers { get; set; }
-        public DbSet<User> Users { get; set; }
-        public DbSet<Admin> Admins { get; set; }
-        public DbSet<Section> Sections { get; set; }
-        public DbSet<Course> Courses { get; set; }
-        public DbSet<Enrollment> Enrollments { get; set; }
-        public DbSet<True_FalseQuestion> True_FalseQuestions { get; set; }
-        public DbSet<MultipleChoiceQuestion> MultipleChoiceQuestions { get; set; }
-        public DbSet<CodingQuestion> CodingQuestions { get; set; }
-        public DbSet<Semester> Semesters { get; set; }
-        public DbSet<Instructor> Instructors { get; set; }
+        public DbSet<Exam> Exams { get; set; } = null!;
+        public DbSet<Student> Students { get; set; } = null!;
+        public DbSet<ExamAttempt> ExamAttempts { get; set; } = null!;
+        public DbSet<Question> Questions { get; set; } = null!;
+        public DbSet<StudentAnswer> StudentAnswers { get; set; } = null!;
+        public DbSet<User> Users { get; set; } = null!;
+        public DbSet<Admin> Admins { get; set; } = null!;
+        public DbSet<Section> Sections { get; set; } = null!;
+        public DbSet<Course> Courses { get; set; } = null!;
+        public DbSet<Enrollment> Enrollments { get; set; } = null!;
+        public DbSet<True_FalseQuestion> True_FalseQuestions { get; set; } = null!;
+        public DbSet<MultipleChoiceQuestion> MultipleChoiceQuestions { get; set; } = null!;
+        public DbSet<CodingQuestion> CodingQuestions { get; set; } = null!;
+        public DbSet<Semester> Semesters { get; set; } = null!;
+        public DbSet<Instructor> Instructors { get; set; } = null!;
     }
 }

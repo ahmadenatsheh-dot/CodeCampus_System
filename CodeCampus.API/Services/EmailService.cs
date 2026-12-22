@@ -62,7 +62,7 @@ namespace CodeCampus.API.Services
                 <div style="font-family: Arial, sans-serif; line-height: 1.6;">
                     <h2>تأكيد البريد الإلكتروني - CodeCampus</h2>
                     <p>مرحباً {safeName}،</p>
-                    <p>استخدم الكود التالي لتأكيد حسابك (صالح لمدة 15 دقيقة):</p>
+                    <p>استخدم الكود التالي لتأكيد حسابك (صالح لمدة 10 دقائق):</p>
                     <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 0;">
                         {safeCode}
                     </div>
@@ -101,7 +101,7 @@ namespace CodeCampus.API.Services
         <div style="font-family: Arial, sans-serif; line-height: 1.6;">
             <h2>إعادة تعيين كلمة المرور - CodeCampus</h2>
             <p>مرحباً {safeName}،</p>
-            <p>استخدم الرمز التالي لإعادة تعيين كلمة المرور (صالح لمدة 15 دقيقة):</p>
+            <p>استخدم الرمز التالي لإعادة تعيين كلمة المرور (صالح لمدة 10 دقائق):</p>
             <div style="font-size: 28px; font-weight: bold; letter-spacing: 6px; padding: 12px 0;">
                 {safeCode}
             </div>

@@ -1,0 +1,1 @@
+Start with clean restore/build from README and disposable database upgrade rehearsal. Run tests/qa.md then CI, DAST, private S3/Redis failure tests and crash recovery mid-transition. Finish pagination and write-load qualification. See TRACEABILITY.md.

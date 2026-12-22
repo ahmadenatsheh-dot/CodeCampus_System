@@ -1,0 +1,544 @@
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-latin-400-normal.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  unicode-range:
+    U+0600-06ff, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-latin-500-normal.woff2) format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2) format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  unicode-range:
+    U+0600-06ff, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-latin-700-normal.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Plex;
+  src: url(fonts/ibm-plex-sans-arabic-arabic-700-normal.woff2) format("woff2");
+  font-weight: 700;
+  font-display: swap;
+  unicode-range:
+    U+0600-06ff, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF;
+}
+html {
+  font-variant-numeric: tabular-nums;
+}
+.identity {
+  --base: #f8fafc;
+  --panel: white;
+  --plate: #eef2f6;
+  --fg: #0f172a;
+  --sub: #525f72;
+  --border: #e2e8f0;
+  --input: #fff;
+  --stroke: #cbd5e1;
+  --signal: #10b981;
+  --accent: #047857;
+  --action: #0f172a;
+  --inv: white;
+  --diagram: #384657;
+  --ink: var(--fg);
+  --muted: var(--sub);
+  --lav: var(--plate);
+  --line: var(--border);
+  --dim: var(--base);
+  background: var(--base);
+  color: var(--fg);
+  font:
+    400 16px/1.55 Plex,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+[data-mode="dark"] .identity {
+  --base: #0a0a0c;
+  --panel: #111114;
+  --plate: #1c1c20;
+  --input: #101013;
+  --fg: #fafafa;
+  --sub: #aaaab3;
+  --border: rgba(255, 255, 255, 0.08);
+  --stroke: #343439;
+  --diagram: #afafb8;
+  --action: white;
+  --inv: black;
+  --accent: #10b981;
+}
+.identity .entry {
+  margin: auto;
+  width: min(1440px, 100%);
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0 clamp(22px, 5vw, 76px) clamp(22px, 5vh, 54px);
+}
+.identity .accessTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 84px;
+  height: auto;
+  background: none;
+  position: static;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.identity .wordmark {
+  display: flex;
+  align-items: center;
+  font: bold 21px Plex;
+  letter-spacing: -0.65px;
+  gap: 9px;
+}
+.identity .wordmark svg {
+  width: 32px;
+  height: 32px;
+}
+.identity .tools {
+  gap: 8px;
+}
+.identity :is(button, input) {
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 15px;
+  transition:
+    background-color 0.15s,
+    color 0.15s,
+    border-color 0.15s,
+    opacity 0.15s;
+  box-shadow: none;
+  outline: none;
+  transform: none;
+  letter-spacing: normal;
+}
+.identity .tools button {
+  background: var(--panel);
+  color: var(--fg);
+  min-height: 36px;
+  height: 36px;
+  min-width: 38px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 0 11px;
+  font-weight: 500;
+}
+.identity .tools svg {
+  width: 17px;
+  height: 17px;
+}
+.identity .tools .ghost svg {
+  display: none;
+}
+.identity .split {
+  display: grid;
+  flex: 1;
+  align-items: center;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(32px, 5vw, 90px);
+}
+.identity .plate {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  padding: 24px;
+  gap: 16px;
+  min-height: clamp(480px, 72vh, 710px);
+}
+.identity .blueprint {
+  width: min(100%, 58vh, 520px);
+  height: auto;
+  direction: ltr;
+}
+.identity .plate h2 {
+  font-size: clamp(19px, 1.8vw, 27px);
+  margin: 4px 0;
+  line-height: 1.45;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+.identity .ticks {
+  display: flex;
+  gap: 5px;
+}
+.identity .ticks i {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--stroke);
+}
+.identity .ticks i:nth-child(2) {
+  background: var(--signal);
+}
+.identity .accessBody {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.identity .accessForm {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(100%, 412px);
+  min-width: 0;
+  padding: 16px 0;
+}
+.identity h1 {
+  font-size: clamp(28px, 2.7vw, 36px);
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: normal;
+  margin: 0;
+}
+[dir="ltr"] .identity h1 {
+  letter-spacing: -1px;
+}
+.identity .introText {
+  margin-bottom: 8px;
+}
+.identity p {
+  font-size: 16px;
+  margin: 9px 0 0;
+  color: var(--sub);
+  font-weight: 400;
+  line-height: 1.6;
+}
+.identity .introText bdi {
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  text-align: match-parent;
+  font-size: 16px;
+  margin-top: 4px;
+}
+.identity label,
+.identity .pinLabel {
+  display: grid;
+  gap: 7px;
+  color: var(--fg);
+  font-weight: 500;
+  font-size: 15px;
+}
+.identity small,
+.identity .pinStatus {
+  font-size: 14px;
+  color: var(--sub);
+  font-weight: 400;
+  line-height: 1.55;
+}
+.identity .accessForm > small {
+  margin-top: -9px;
+}
+.identity .accessForm input {
+  display: block;
+  background: var(--input);
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  color: var(--fg);
+  height: 46px;
+  padding: 9px 14px;
+  width: 100%;
+  font-size: 16px;
+  font-weight: 400;
+  outline: none;
+  text-align: start;
+}
+.identity .accessForm input[type="hidden"] {
+  display: none;
+}
+.identity .accessForm .eye {
+  display: block;
+  min-width: 0;
+}
+.identity .accessForm .eye:has(button) input {
+  padding-right: 46px;
+}
+.identity .eye button {
+  width: 36px;
+  height: 36px;
+  right: 6px;
+  top: 5px;
+  color: var(--sub);
+  border-radius: 5px;
+  transform: none;
+}
+.identity .eye svg {
+  width: 17px;
+}
+.identity .accessForm input::placeholder {
+  color: var(--sub);
+  opacity: 0.75;
+}
+.identity .accessForm input:focus {
+  border-color: var(--signal);
+}
+.identity button:focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 3px;
+}
+.identity button:disabled {
+  cursor: wait;
+  opacity: 0.62;
+}
+.identity .primary {
+  width: 100%;
+  background: var(--action);
+  color: var(--inv);
+  border-radius: 7px;
+  min-height: 46px;
+  font-size: 16px;
+  margin-top: 3px;
+}
+.identity .primary:hover:not(:disabled) {
+  opacity: 0.9;
+}
+.identity .primary:active {
+  opacity: 0.8;
+}
+.identity .quiet {
+  color: var(--sub);
+  font-size: 15px;
+  align-self: center;
+  min-height: 26px;
+}
+.identity .quiet:hover,
+.identity .eye button:hover {
+  color: var(--fg);
+}
+.identity [data-a="go:recover"] {
+  align-self: flex-end;
+  margin-top: -9px;
+  font-size: 14px;
+}
+.identity .footlinks {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 5px;
+  padding-top: 17px;
+  border-top: 1px solid var(--border);
+}
+.identity .footlinks button:first-child {
+  color: var(--fg);
+}
+.identity .choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.identity .choice {
+  padding: 22px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: start;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--fg);
+  background: var(--panel);
+}
+.identity .choice svg {
+  height: 26px;
+  width: 26px;
+  margin-bottom: 6px;
+}
+.identity .choice b {
+  font-size: 19px;
+}
+.identity .choice:hover,
+.identity .tools button:hover {
+  border-color: var(--signal);
+  background: var(--plate);
+}
+.identity .choice:active {
+  background: var(--plate);
+}
+.identity .accessForm .digits {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(6px, 0.7vw, 10px);
+  margin-top: -6px;
+}
+.identity .accessForm .digit {
+  height: auto;
+  aspect-ratio: 0.9;
+  line-height: 1;
+  text-align: center;
+  font: 500 clamp(21px, 2.3vw, 28px) Plex;
+  font-variant-numeric: tabular-nums;
+  caret-color: var(--accent);
+  padding: 0;
+  background: var(--panel);
+  border-radius: 8px;
+}
+.identity .digit::placeholder {
+  color: transparent !important;
+}
+.identity .accessForm .digit:not(:placeholder-shown) {
+  border-color: var(--sub);
+  background: var(--plate);
+}
+.identity .accessForm .digit:focus {
+  border-color: var(--signal);
+  outline: 1px solid var(--signal);
+  outline-offset: -1px;
+}
+.identity .pinStatus {
+  min-height: 22px;
+  margin: 0;
+}
+.identity .err {
+  color: var(--error);
+  font-size: 15px;
+}
+.identity .err:empty,
+.identity .currentPass[hidden] {
+  display: none;
+}
+.identity .lift {
+  animation: bob 6s ease-in-out infinite;
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+@media (max-width: 900px) {
+  .identity .entry {
+    padding-inline: 24px;
+  }
+  .identity .split {
+    gap: 24px;
+    grid-template-columns: 0.94fr 1.06fr;
+  }
+  .identity .plate {
+    min-height: 410px;
+    padding: 20px;
+  }
+  .identity .choice {
+    padding: 20px 12px;
+  }
+}
+@media (max-width: 720px) {
+  .identity .entry {
+    max-width: 520px;
+    padding: 0 20px 24px;
+  }
+  .identity .accessTop {
+    min-height: 68px;
+  }
+  .identity .wordmark {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .identity .wordmark svg {
+    width: 26px;
+    height: 26px;
+  }
+  .identity .split {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    gap: 14px;
+  }
+  .identity .plate {
+    min-height: 0;
+    flex-direction: row;
+    width: 100%;
+    justify-content: center;
+    gap: 12px;
+    padding: 8px 14px;
+  }
+  .identity .blueprint {
+    width: clamp(100px, 17vh, 145px);
+  }
+  .identity .plate h2 {
+    font-size: 16px;
+    text-align: start;
+  }
+  .identity .ticks {
+    display: none;
+  }
+  .identity .accessForm {
+    gap: 13px;
+    padding-block: 10px;
+  }
+  .identity .introText {
+    margin-bottom: 3px;
+  }
+  .identity .choice {
+    padding: 20px 12px;
+  }
+  .identity .footlinks {
+    padding-top: 10px;
+  }
+  .identity .accessForm .digits {
+    gap: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .identity .lift {
+    animation: none;
+  }
+}
+.identity #toast {
+  background: var(--action);
+  color: var(--inv);
+  box-shadow: none;
+  border-radius: 7px;
+  font: 500 15px Plex;
+}
+[dir="rtl"] .identity .introText bdi {
+  text-align: right;
+}
+.identity .accessForm .eye input[type="email"] {
+  direction: ltr;
+  text-align: left;
+}
+.identity .accessForm .digit::placeholder {
+  color: transparent;
+}
+.identity .accessForm .digit:focus::placeholder {
+  color: transparent;
+}
+.identity .accessForm .digit:placeholder-shown:not(:focus)::placeholder {
+  color: var(--sub) !important;
+  opacity: 0.52;
+}
+.identity .accessForm .digit[readonly] {
+  opacity: 0.75;
+}
+.identity .accessForm .pinStatus:empty {
+  display: none;
+}

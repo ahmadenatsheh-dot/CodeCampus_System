@@ -15,6 +15,7 @@ namespace CodeCampus.API.DTOs
         [Required]
         [EnumDataType(typeof(ViolationType), ErrorMessage = "Invalid violation type.")]
         public ViolationType Type { get; init; }
+        [Required] public Guid? EventKey { get; init; }
     }
 
     public record StudentExamAttemptDto
@@ -25,6 +26,7 @@ namespace CodeCampus.API.DTOs
         public DateTime StartedAt { get; init; }
         public DateTime ExpiresAt { get; init; }
         public DateTime? SubmittedAt { get; init; }
+        public double? Points { get; init; }
         public double? TotalScore { get; init; }
         public bool IsSubmitted { get; init; }
     }

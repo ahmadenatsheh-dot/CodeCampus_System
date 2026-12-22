@@ -27,6 +27,8 @@ namespace CodeCampus.API.DTOs
 
     public record RegisterInstructorDto
     {
+        [MaxLength(32)]
+        public string? EmployeeNumber { get; init; }
         [Required(ErrorMessage = "Full name is required.")]
         [MaxLength(100, ErrorMessage = "Full name cannot exceed 100 characters.")]
         public string FullName { get; init; } = string.Empty;
@@ -107,6 +109,7 @@ namespace CodeCampus.API.DTOs
     {
         public string Message { get; init; } = string.Empty;
         public string Email { get; init; } = string.Empty;
+
         public bool RequiresTwoFactor { get; init; }
     }
 
@@ -120,21 +123,17 @@ namespace CodeCampus.API.DTOs
 
     public record ForgotPasswordDto
     {
-        [Required(ErrorMessage = "Email is required.")]
-        [EmailAddress(ErrorMessage = "Invalid email format.")]
-        [RegularExpression(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", ErrorMessage = "Please enter a valid email address.")]
-        public string Email { get; init; } = string.Empty;
+        [MaxLength(150), EmailAddress] public string? Email { get; init; }
+        [MaxLength(50)] public string? Number { get; init; }
+        [RegularExpression("^(Student|Instructor|Admin)$")] public string? Role { get; init; }
     }
-
-    public record ResetPasswordDto
+    public record RecoveryCodeDto : ForgotPasswordDto
     {
-        [Required(ErrorMessage = "Email is required.")]
-        [EmailAddress(ErrorMessage = "Invalid email format.")]
-        public string Email { get; init; } = string.Empty;
-
-        [Required(ErrorMessage = "Reset code is required.")]
-        [RegularExpression(@"^\d{6}$", ErrorMessage = "Code must be 6 digits.")]
-        public string Code { get; init; } = string.Empty;
+        [Required, RegularExpression("^[0-9]{6}$")] public string Code { get; init; } = "";
+    }
+    public record ResetPasswordDto : ForgotPasswordDto
+    {
+        [Required, RegularExpression("^[A-F0-9]{64}$")] public string Ticket { get; init; } = "";
 
         [Required(ErrorMessage = "New password is required.")]
         [MinLength(8, ErrorMessage = "Password must be at least 8 characters long.")]
@@ -149,6 +148,7 @@ namespace CodeCampus.API.DTOs
 
     public record ChangePasswordDto
     {
+        [Required, RegularExpression("^[A-F0-9]{64}$")] public string Ticket { get; init; } = "";
         // UserId يُقرأ تلقائياً من الـ JWT Token ولا يُقبل من المستخدم
         [Required(ErrorMessage = "Current password is required.")]
         public string CurrentPassword { get; init; } = string.Empty;
@@ -166,6 +166,7 @@ namespace CodeCampus.API.DTOs
 
     public record CurrentUserDto
     {
+        public string? EmployeeNumber { get; init; }
         public string FullName { get; init; } = string.Empty;
         public string Email { get; init; } = string.Empty;
         public string Role { get; init; } = string.Empty;
@@ -177,6 +178,17 @@ namespace CodeCampus.API.DTOs
 }
 namespace CodeCampus.API.DTOs
 {
+    public record EmployeeNumberDto
+    {
+        [MaxLength(32)] public string? EmployeeNumber { get; init; }
+    }
+    public record LinkAcademicDto
+    {
+        [Required, EmailAddress, MaxLength(150)] public string Email { get; init; } = "";
+        [Required, MaxLength(50)] public string StudentNumber { get; init; } = "";
+        [RegularExpression("^[0-9]{6}$"), MaxLength(6)] public string? Code { get; init; }
+        public string? CurrentPassword { get; init; }
+    }
     public record SetStudentNumberDto
     {
         [Required]

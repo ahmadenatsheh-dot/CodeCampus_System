@@ -1,0 +1,304 @@
+.scopeGrid,
+.planGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 265px), 1fr));
+  gap: 16px;
+}
+.scopeGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 285px), 1fr));
+}
+.scopeCard,
+.questionBlock,
+.publishBox,
+.answerKey,
+.keyOptions label,
+.fixedSection {
+  min-width: 0;
+  padding: 20px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: start;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.scopeCard {
+  display: grid;
+  align-items: start;
+  cursor: pointer;
+  grid-template-rows: auto 1fr auto;
+}
+.scopeCard:hover {
+  border-color: var(--signal);
+  background: var(--plate);
+}
+.scopeCard bdi {
+  font: 500 14px monospace;
+  color: var(--muted);
+}
+.scopeCard .between:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.scopeCard h3 {
+  font-size: 1.18rem;
+  margin-bottom: 5px;
+}
+.activityPage,
+.activityPage .stack,
+.activityPage label,
+.activityPage .eye {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.activityBody h2,
+.activityBody h3 {
+  margin: 0;
+}
+.activityBody > h2 {
+  font-size: 1.5rem;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 18px;
+}
+.activityPage .row {
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.activityPage .row .grow {
+  flex: 1 1 200px;
+}
+.activityPage .row .q {
+  white-space: pre-wrap;
+  max-width: 100%;
+}
+.activityPage .row .q p {
+  color: var(--accent);
+}
+.activityPage :is(.stack, .grid, .flex) > button {
+  justify-self: start;
+  align-self: start;
+}
+.activityPage .stack > .exam {
+  width: 100%;
+  padding: 12px;
+}
+.activityPage .btn {
+  min-width: 140px;
+}
+.activityPage.inAttempt {
+  padding: 24px;
+  max-width: 1024px;
+  margin: auto;
+}
+.activityBody > form:is([data-form^="exam:"], [data-form="createTask"]) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+.activityBody
+  > form
+  > :is(.fixedSection, .publishBox, small, .err, [type="submit"]),
+.activityBody
+  > form
+  > label:has([name="title"], [name="instructions"], [name="expected"]) {
+  grid-column: 1/-1;
+}
+.activityPage .publishBox,
+.activityPage .fixedSection,
+.activityPage .answerKey {
+  background: var(--dim);
+  padding: 16px 20px;
+}
+.fixedSection {
+  color: var(--accent);
+  font-weight: 500;
+}
+.activityPage .publishBox p {
+  margin-top: 6px;
+}
+.activityPage .answerKey,
+.activityPage .keyOptions label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.activityPage .answerKey b {
+  display: block;
+  white-space: pre-wrap;
+}
+.activityPage fieldset {
+  min-inline-size: 0;
+  margin: 0;
+}
+.activityPage .questionBlock {
+  padding: 22px;
+  background: var(--dim);
+}
+.promptGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 15%);
+  gap: 16px;
+  align-items: start;
+}
+.activityPage textarea {
+  min-height: 100px;
+}
+.activityPage [name="model"],
+.activityPage [name="starter"],
+.activityPage textarea[name="key"] {
+  font: 14px/1.65 monospace;
+  direction: ltr;
+}
+.activityPage .ordinal {
+  color: var(--accent);
+}
+.activityPage .choiceRow {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+.activityPage .choiceRow button {
+  align-self: center;
+}
+.activityPage .keyOptions {
+  border: 0;
+  padding: 0;
+}
+.activityPage .keyOptions label {
+  justify-content: flex-start;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  cursor: pointer;
+  padding: 14px;
+}
+.activityPage .keyOptions label:has(:checked) {
+  border-color: var(--signal);
+  background: var(--lav);
+}
+body:not(.identity) .activityPage input[type="radio"] {
+  appearance: auto;
+  accent-color: var(--signal);
+  width: 19px;
+  height: 19px;
+  min-height: 0;
+  box-shadow: none;
+  flex: none;
+  padding: 0;
+  margin: 0;
+}
+.activityPage .err:empty {
+  display: none;
+}
+.activityPage .err {
+  color: var(--error);
+}
+.activityPage form:has(.joinEntry) {
+  max-width: 620px;
+}
+.activityPage .joinEntry {
+  width: 100%;
+}
+body:not(.identity) .tabs {
+  background: var(--surface);
+  padding: 5px;
+  border: 1px solid var(--line);
+  width: fit-content;
+  border-radius: 8px;
+  flex-wrap: wrap;
+}
+body:not(.identity) .tabs .on {
+  color: var(--accent);
+  background: var(--lav);
+  border-color: transparent;
+}
+body:not(.identity) .activityPage .taskMeta {
+  background: var(--plate);
+  color: var(--ink);
+}
+@media (max-width: 700px) {
+  .activityBody > form:is([data-form^="exam:"], [data-form="createTask"]),
+  .promptGrid,
+  .activityPage .two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  body:not(.identity) .activityPage .panel,
+  .activityPage .questionBlock {
+    padding: 16px;
+  }
+  .activityPage input[type="datetime-local"] {
+    min-width: 0;
+    max-width: 100%;
+    appearance: none;
+  }
+  .activityPage .choiceRow {
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .activityPage .choiceRow button {
+    padding-inline: 2px;
+  }
+  .activityPage .grid,
+  .activityPage .stack > * {
+    max-width: 100%;
+  }
+  .activityPage .btn {
+    width: 100%;
+  }
+  .activityPage .flex {
+    flex-wrap: wrap;
+  }
+  .activityPage .publishBox {
+    padding: 12px;
+  }
+}
+.activityBody > h2:focus {
+  outline: none;
+  box-shadow: none;
+}
+.activityPage .activityBody > form[data-form^="exam:"] > .grid.two {
+  grid-column: 1/-1;
+}
+body:not(.identity) .activityPage .activityBody > form > .btn {
+  justify-self: start;
+}
+body:not(.identity) .activityPage .btn > svg,
+body:not(.identity) .activityPage .ghost > svg,
+body:not(.identity) .activityPage .danger > svg,
+body:not(.identity) .activityPage .plain > svg {
+  display: none;
+}
+.activityBody > form[data-form^="exam:"] .fixedSection,
+.activityBody > form[data-form="createTask"] .fixedSection {
+  border-inline-start: 3px solid var(--signal);
+}
+.activityPage .row .grow.q {
+  font-weight: 500;
+  line-height: 1.75;
+}
+body:not(.identity) .activityBody .row .q p {
+  font-size: 1rem;
+  color: var(--accent);
+}
+.activityPage .stack > .row {
+  padding-block: 15px;
+}
+.activityPage fieldset .choiceRow:has(:checked) [name="choice"] {
+  border-color: var(--signal);
+}
+body:not(.identity) .activityBody .choiceRow [type="radio"] {
+  cursor: pointer;
+}
+@media (max-width: 550px) {
+  body:not(.identity) .activityPage .activityBody > form > .btn {
+    justify-self: stretch;
+  }
+  .activityPage .row .grow.q {
+    flex-basis: 100%;
+  }
+}

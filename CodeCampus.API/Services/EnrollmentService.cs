@@ -80,13 +80,13 @@ namespace CodeCampus.API.Services
                 .ToList();
 
             if (emails.Count == 0 || emails.Any(email =>
-                !System.Net.Mail.MailAddress.TryCreate(email, out _) || !email.Contains('.')))
-                throw new ArgumentException("Provide one or more valid student email addresses.");
-
+                !System.Net.Mail.MailAddress.TryCreate(email, out var address) ||
+                address.Address != email || !address.Host.Contains('.')))
+                throw new ArgumentException("Provide valid student email addresses.");
             var students = await db.Students
-                .Where(s => emails.Contains(s.Email) && s.IsActive && s.IsEmailConfirmed)
+                .Where(s => emails.Contains(s.Email)
+                    && s.IsActive && s.IsEmailConfirmed)
                 .ToListAsync();
-
             var foundEmails = students.Select(s => s.Email).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var missingEmails = emails.Where(email => !foundEmails.Contains(email)).ToList();
             if (missingEmails.Count > 0)
@@ -94,13 +94,8 @@ namespace CodeCampus.API.Services
                     "No registered student account was found for: " + string.Join(", ", missingEmails));
 
             var studentIds = students.Select(s => s.Id).ToList();
-            var existingIds = await db.Enrollments
-                .Where(e => e.SectionId == section.Id && studentIds.Contains(e.StudentId))
-                .Select(e => e.StudentId)
-                .ToListAsync();
-
-            if (existingIds.Count > 0)
-                throw new InvalidOperationException("One or more students are already enrolled in this section.");
+            var existing=await db.Enrollments.Where(e=>e.SectionId==section.Id&&studentIds.Contains(e.StudentId)).ToListAsync();
+            if(existing.Any(x=>x.IsActive)) throw new InvalidOperationException("One or more students are already enrolled in this section.");
 
             if (section.MaxCapacity.HasValue)
             {
@@ -109,11 +104,12 @@ namespace CodeCampus.API.Services
                     throw new InvalidOperationException("The section does not have enough remaining capacity.");
             }
 
-            var enrollments = students
+            foreach(var e in existing)e.ReActivate();
+            var enrollments = students.Where(u=>!existing.Any(e=>e.StudentId==u.Id))
                 .Select(student => new Enrollment(student.Id, section.Id))
                 .ToList();
 
-            db.Enrollments.AddRange(enrollments);
+            db.Enrollments.AddRange(enrollments);enrollments.AddRange(existing);
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
@@ -137,7 +133,7 @@ namespace CodeCampus.API.Services
             if (!isAdmin && enrollment.Section?.InstructorId != actorUserId)
                 throw new UnauthorizedAccessException("You can only remove students from your own sections.");
 
-            db.Enrollments.Remove(enrollment);
+            if(enrollment.IsActive)enrollment.Drop();
             await db.SaveChangesAsync();
             return true;
         }
@@ -158,11 +154,8 @@ namespace CodeCampus.API.Services
             if (!section.IsActive || !await db.Semesters.AnyAsync(s => s.Id == section.SemesterId && s.IsActive))
                 throw new InvalidOperationException("The section is not available for enrollment because its semester is inactive.");
 
-            bool alreadyEnrolled = await db.Enrollments.AnyAsync(e =>
-                e.StudentId == studentId &&
-                e.SectionId == section.Id);
-
-            if (alreadyEnrolled)
+            var prior = await db.Enrollments.SingleOrDefaultAsync(e=>e.StudentId==studentId && e.SectionId==section.Id);
+            if (prior?.IsActive==true)
                 throw new InvalidOperationException("You are already enrolled in this section.");
 
             if (section.MaxCapacity.HasValue)
@@ -172,8 +165,8 @@ namespace CodeCampus.API.Services
                     throw new InvalidOperationException("The section has reached its maximum capacity.");
             }
 
-            var enrollment = new Enrollment(studentId, section.Id);
-            db.Enrollments.Add(enrollment);
+            var enrollment = prior ?? new Enrollment(studentId, section.Id);
+            if(prior==null) db.Enrollments.Add(enrollment);else enrollment.ReActivate();
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 
@@ -217,7 +210,7 @@ namespace CodeCampus.API.Services
             var enrollments = await db.Enrollments
                 .AsNoTracking()
                 .Include(e => e.Student)
-                .Where(e => e.SectionId == sectionId)
+                .Where(e => e.SectionId == sectionId && e.IsActive)
                 .ToListAsync();
 
             return enrollments.Select(MapToDisplayDto);
@@ -228,7 +221,7 @@ namespace CodeCampus.API.Services
             var enrollments = await db.Enrollments
                 .AsNoTracking()
                 .Include(e => e.Student)
-                .Where(e => e.StudentId == studentId)
+                .Where(e => e.StudentId == studentId && e.IsActive && e.Section!.Semester!.IsActive)
                 .ToListAsync();
 
             return enrollments.Select(MapToDisplayDto);
@@ -275,7 +268,13 @@ namespace CodeCampus.API.Services
                     throw new InvalidOperationException("Target section has reached its maximum capacity.");
             }
 
-            enrollment.TransferToSection(updateEnrollmentDto.SectionId);
+            if(enrollment.SectionId!=targetSection.Id){
+                if(!enrollment.IsActive||!await db.Sections.AnyAsync(x=>x.Id==enrollment.SectionId&&x.Semester!.IsActive))
+                    throw new InvalidOperationException("Inactive enrollment.");
+                enrollment.Drop();
+                enrollment=new Enrollment(enrollment.StudentId,targetSection.Id);
+                db.Add(enrollment);
+            }
             await db.SaveChangesAsync();
             await tx.CommitAsync();
 

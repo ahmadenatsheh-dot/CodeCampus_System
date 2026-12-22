@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: codecampus}
+spec:
+  replicas: 3
+  strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
+  selector: {matchLabels: {app: codecampus}}
+  template:
+    metadata: {labels: {app: codecampus}}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60
+      containers:
+      - name: api
+        image: codecampus-api:4.0
+        envFrom: [{secretRef: {name: campus-api}}]
+        env:
+        - {name: Cluster__Enabled, value: "true"}
+        - {name: Cluster__Token, valueFrom: {secretKeyRef: {name: campus-bridge, key: BRIDGE_TOKEN}}}
+        ports: [{containerPort: 8080}]
+        resources: {requests: {cpu: 500m, memory: 512Mi}, limits: {memory: 2Gi}}
+        readinessProbe: {httpGet: {path: /ready, port: 8080}, periodSeconds: 10}
+        livenessProbe: {httpGet: {path: /live, port: 8080}, periodSeconds: 30}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+      - name: gateway
+        image: codecampus-gateway:4.0
+        envFrom: [{secretRef: {name: campus-bridge}}]
+        resources: {requests: {cpu: 200m, memory: 192Mi}, limits: {memory: 512Mi}}
+        securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+        readinessProbe:
+          exec: {command: ["python","-c","import socket; socket.create_connection(('127.0.0.1',8012),2).close()"]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: codecampus}
+spec:
+  selector: {app: codecampus}
+  ports: [{port: 80, targetPort: 8080}]
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: codecampus}
+spec:
+  minReplicas: 3
+  maxReplicas: 24
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: codecampus}
+  metrics:
+  - type: Resource
+    resource: {name: cpu, target: {type: Utilization, averageUtilization: 65}}

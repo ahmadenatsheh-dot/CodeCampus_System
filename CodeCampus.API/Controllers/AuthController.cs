@@ -49,6 +49,7 @@ namespace CodeCampus.API.Controllers
             return Ok(result);
         }
 
+        [AllowAnonymous]
         [HttpPost("register-student")]
         public async Task<IActionResult> RegisterStudent([FromBody] RegisterStudentDto dto)
         {
@@ -57,6 +58,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthVerify2faPolicy")]
+        [AllowAnonymous]
         [HttpPost("confirm-email")]
         public async Task<IActionResult> ConfirmEmail([FromBody] ConfirmEmailDto dto)
         {
@@ -65,6 +67,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthResendVerificationPolicy")]
+        [AllowAnonymous]
         [HttpPost("resend-verification")]
         public async Task<IActionResult> ResendVerification([FromBody] ResendVerificationDto dto)
         {
@@ -73,6 +76,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthLoginPolicy")]
+        [AllowAnonymous]
         [HttpPost("login")]
         public async Task<IActionResult> Login([FromBody] LoginDto dto)
         {
@@ -81,6 +85,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthVerify2faPolicy")]
+        [AllowAnonymous]
         [HttpPost("verify-2fa")]
         public async Task<IActionResult> VerifyTwoFactor([FromBody] VerifyTwoFactorDto dto)
         {
@@ -89,6 +94,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthForgotPasswordPolicy")]
+        [AllowAnonymous]
         [HttpPost("forgot-password")]
         public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordDto dto)
         {
@@ -97,6 +103,7 @@ namespace CodeCampus.API.Controllers
         }
 
         [EnableRateLimiting("AuthResetPasswordPolicy")]
+        [AllowAnonymous]
         [HttpPost("reset-password")]
         public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordDto dto)
         {
@@ -117,9 +124,13 @@ namespace CodeCampus.API.Controllers
             return Ok(result);
         }
 
+        [Authorize, HttpGet("session")]
+        public IActionResult Session() => NoContent();
+
         // بيانات المستخدم الحالي المحدّثة مباشرة من قاعدة البيانات
         [Authorize]
         [EnableRateLimiting("AuthMePolicy")]
+
         [HttpGet("me")]
         public async Task<IActionResult> GetMe()
         {

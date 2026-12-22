@@ -23,6 +23,7 @@ namespace CodeCampus.API.Models
         }
 
         // الدالة المسؤولة عن إنشاء الفصل الحالي تلقائياً بناءً على تاريخ اليوم بدون أي مدخلات
+        public static Semester Schedule(SemesterType type,DateTime start,DateTime end) => new Semester(type,start,end){IsActive=false};
         public static Semester CreateCurrent()
         {
             DateTime now = DateTime.UtcNow;

@@ -1,4 +1,4 @@
-﻿using System.Security.Claims;
+using System.Security.Claims;
 using CodeCampus.API.DTOs;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -74,7 +74,7 @@ namespace CodeCampus.API.Controllers
         [HttpGet("instructor/{instructorId:int}")]
         public async Task<IActionResult> GetSectionsByInstructorId(int instructorId, [FromQuery] bool onlyActive = false)
         {
-            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive, includeJoinCode: true);
+            var sections = await sectionService.GetSectionsByInstructorIdAsync(instructorId, onlyActive, includeJoinCode: false);
             return Ok(sections);
         }
 

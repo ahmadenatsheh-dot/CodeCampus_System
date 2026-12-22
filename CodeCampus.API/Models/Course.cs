@@ -2,6 +2,9 @@
 {
     public class Course
     {
+        public int? InstructorId { get; set; }
+        public User? Owner { get; set; }
+        public ICollection<User> TeachingTeam { get; set; } = new List<User>();
         private int id;
         private string courseName = string.Empty;
         private string courseCode = string.Empty;
@@ -104,6 +107,6 @@
             this.isActive = false;
         }
         //علاقة الكورس بالقسم
-        public ICollection<Section> Sections { get; set; }
+        public ICollection<Section> Sections { get; set; } = new List<Section>();
     }
 }

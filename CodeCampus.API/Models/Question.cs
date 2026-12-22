@@ -88,6 +88,7 @@ namespace CodeCampus.API.Models
             }
         }
 
+        public bool ExactCodeMatch { get; set; }
         public string? CorrectAnswer
         {
             get { return correctAnswer; }
@@ -102,6 +103,6 @@ namespace CodeCampus.API.Models
         [ForeignKey(nameof(ExamId))]
         public Exam? Exam { get; private set; }
         //علاقة السؤال بالاجابة
-        public ICollection<StudentAnswer> StudentAnswers { get; set; }
+        public ICollection<StudentAnswer> StudentAnswers { get; set; } = new List<StudentAnswer>();
     }
 }

@@ -1,0 +1,23 @@
+Local MySQL, ASP.NET Core, test SMTP and Chromium. HTTP 400 expected for mismatch.
+400 http://127.0.0.1:5277/api/Auth/register-student
+PASS number mismatch
+PASS Student registration
+PASS teacher registration
+PASS teacher edit
+PASS change
+PASS instructor recovery
+PASS student recovery
+PASS verified relink
+
+Horizontal overflow checks, 15 screens each in light and dark themes
+checked 1440 ar
+checked 1440 en
+checked 1024 ar
+checked 1024 en
+checked 768 ar
+checked 768 en
+checked 390 ar
+checked 390 en
+checked 320 ar
+checked 320 en
+PASS preview retry

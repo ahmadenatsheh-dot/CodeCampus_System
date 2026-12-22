@@ -5,6 +5,7 @@ namespace CodeCampus.API.DTOs
 {
     public record CreateExamDto
     {
+        public int[]? AdditionalSections {get;init;}
         [Required]
         [Range(1, int.MaxValue, ErrorMessage = "SectionId must be greater than 0.")]
         public int SectionId { get; init; }
@@ -24,6 +25,8 @@ namespace CodeCampus.API.DTOs
 
         [Range(1, 100, ErrorMessage = "Max attempts must be at least 1.")]
         public int MaxAttempts { get; init; } = 1;
+        public DateTime? PublishAt { get; init; }
+        public bool HoldGrades { get; init; }
 
         [Range(0, 100, ErrorMessage = "Max allowed violations cannot be negative.")]
         public int? MaxAllowedViolations { get; init; }
@@ -46,6 +49,8 @@ namespace CodeCampus.API.DTOs
 
         [Range(1, 100, ErrorMessage = "Max attempts must be at least 1.")]
         public int MaxAttempts { get; init; } = 1;
+        public DateTime? PublishAt { get; init; }
+        public bool HoldGrades { get; init; }
 
         [Range(0, 100, ErrorMessage = "Max allowed violations cannot be negative.")]
         public int? MaxAllowedViolations { get; init; }
@@ -53,6 +58,7 @@ namespace CodeCampus.API.DTOs
 
     public record StudentExamDto
     {
+        public int[]? SectionIds {get;init;}
         public int Id { get; init; }
         public int SectionId { get; init; }
         public string Title { get; init; } = string.Empty;
@@ -67,6 +73,8 @@ namespace CodeCampus.API.DTOs
 
     public record DisplayExamDto : StudentExamDto
     {
+        public DateTime? PublishAt { get; init; }
+        public bool HoldGrades { get; init; }
         public ExamStatus Status { get; init; }
         public int? MaxAllowedViolations { get; init; }
     }

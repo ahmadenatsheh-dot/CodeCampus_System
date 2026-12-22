@@ -14,40 +14,37 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
-        public async Task<DisplayCourseDto> CreateCourseAsync(CreateCourseDto dto)
+        public async Task<DisplayCourseDto> CreateCourseAsync(CreateCourseDto dto, int? actor = null, bool admin = false)
         {
-            string normalizedCode = dto.CourseCode.Trim();
+            string normalizedCode = dto.CourseCode.Trim().ToUpperInvariant();
 
-            bool codeExists = await db.Courses
-                .AnyAsync(c => c.CourseCode == normalizedCode);
-
-            if (codeExists)
-                throw new InvalidOperationException($"Course with code '{normalizedCode}' already exists.");
-
-            var course = new Course(dto.CourseName, normalizedCode, dto.CourseDescription);
-
+            var owner = admin && !string.IsNullOrWhiteSpace(dto.InstructorKey)
+                ? (await StaffLookup.Resolve(db, dto.InstructorKey)).Id : actor;
+            if (!owner.HasValue) throw new ArgumentException("A course owner is required.");
+            if (await db.Courses.AnyAsync(c => c.InstructorId == owner && c.CourseCode == normalizedCode))
+                throw new InvalidOperationException("Course with code already exists for this instructor.");
+            var course = new Course(dto.CourseName, normalizedCode, dto.CourseDescription) { InstructorId = owner };
             db.Courses.Add(course);
             await db.SaveChangesAsync();
 
             return MapToDisplayDto(course);
         }
 
-        public async Task<DisplayCourseDto> UpdateCourseAsync(string courseCode, UpdateCourseDto dto)
+        public async Task<DisplayCourseDto> UpdateCourseAsync(int courseId, UpdateCourseDto dto)
         {
-            string searchCode = courseCode.Trim();
             var course = await db.Courses
-                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
+                .FirstOrDefaultAsync(c => c.Id == courseId);
 
             if (course == null)
-                throw new KeyNotFoundException($"Course with code '{searchCode}' was not found.");
+                throw new KeyNotFoundException($"Course with code '{courseId}' was not found.");
 
-            string newNormalizedCode = dto.CourseCode.Trim();
+            string newNormalizedCode = dto.CourseCode.Trim().ToUpperInvariant();
 
             // إذا تغيّر رقم الكورس نتأكد إن الرقم الجديد مش مستخدم لكورس تاني
-            if (newNormalizedCode != searchCode)
+            if (newNormalizedCode != course.CourseCode)
             {
                 bool codeExists = await db.Courses
-                    .AnyAsync(c => c.CourseCode == newNormalizedCode);
+                    .AnyAsync(c => c.InstructorId == course.InstructorId && c.CourseCode == newNormalizedCode);
 
                 if (codeExists)
                     throw new InvalidOperationException($"Another course with code '{newNormalizedCode}' already exists.");
@@ -62,12 +59,11 @@ namespace CodeCampus.API.Services
             return MapToDisplayDto(course);
         }
 
-        public async Task<DisplayCourseDto?> GetCourseByCodeAsync(string courseCode)
+        public async Task<DisplayCourseDto?> GetCourseByIdAsync(int courseId)
         {
-            string searchCode = courseCode.Trim();
             var course = await db.Courses
                 .AsNoTracking()
-                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
+                .FirstOrDefaultAsync(c => c.Id == courseId);
 
             return course == null ? null : MapToDisplayDto(course);
         }
@@ -86,11 +82,10 @@ namespace CodeCampus.API.Services
             return courses.Select(MapToDisplayDto);
         }
 
-        public async Task<bool> ActivateCourseAsync(string courseCode)
+        public async Task<bool> ActivateCourseAsync(int courseId)
         {
-            string searchCode = courseCode.Trim();
             var course = await db.Courses
-                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
+                .FirstOrDefaultAsync(c => c.Id == courseId);
 
             if (course == null)
                 return false;
@@ -100,11 +95,10 @@ namespace CodeCampus.API.Services
             return true;
         }
 
-        public async Task<bool> DeactivateCourseAsync(string courseCode)
+        public async Task<bool> DeactivateCourseAsync(int courseId)
         {
-            string searchCode = courseCode.Trim();
             var course = await db.Courses
-                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
+                .FirstOrDefaultAsync(c => c.Id == courseId);
 
             if (course == null)
                 return false;
@@ -113,11 +107,10 @@ namespace CodeCampus.API.Services
             await db.SaveChangesAsync();
             return true;
         }
-        public async Task<bool> DeleteCourseAsync(string courseCode)
+        public async Task<bool> DeleteCourseAsync(int courseId)
         {
-            string searchCode = courseCode.Trim();
             var course = await db.Courses
-                .FirstOrDefaultAsync(c => c.CourseCode == searchCode);
+                .FirstOrDefaultAsync(c => c.Id == courseId);
 
             if (course == null)
                 return false;

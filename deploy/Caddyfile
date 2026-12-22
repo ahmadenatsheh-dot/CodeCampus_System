@@ -1,0 +1,9 @@
+{$CAMPUS_DOMAIN} {
+    encode gzip
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        Strict-Transport-Security "max-age=86400"
+    }
+    reverse_proxy 127.0.0.1:8080
+}

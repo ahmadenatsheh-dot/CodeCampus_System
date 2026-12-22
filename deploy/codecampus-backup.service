@@ -1,0 +1,8 @@
+[Unit]
+Description=CodeCampus local database and media backup
+[Service]
+Type=oneshot
+User=codecampus
+EnvironmentFile=/etc/codecampus/backup.env
+ExecStart=/bin/bash /opt/codecampus/deploy/backup.sh
+UMask=0077

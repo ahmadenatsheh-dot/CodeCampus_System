@@ -1,10 +1,11 @@
-﻿﻿using System.ComponentModel.DataAnnotations.Schema;
+using System.ComponentModel.DataAnnotations.Schema;
 using CodeCampus.API.Roles;
 
 namespace CodeCampus.API.Models
 {
     public class ExamAttempt
-    {
+{
+        public int? OriginSection {get;set;}
         private int id;
         private int studentId;
         private int examId;
@@ -168,7 +169,7 @@ namespace CodeCampus.API.Models
         }
 
         [NotMapped]
-        public bool IsTimeExpired => DateTime.UtcNow > expiresAt;
+        public bool IsTimeExpired => DateTime.UtcNow >= expiresAt;
 
         [NotMapped]
         public bool IsClosed => IsSubmitted || IsTimeExpired;
@@ -179,8 +180,19 @@ namespace CodeCampus.API.Models
                 throw new InvalidOperationException("Exam attempt has already been submitted.");
 
             this.TotalScore = finalScore;
-            this.SubmittedAt = DateTime.UtcNow;
+            var submitted = DateTime.UtcNow;
+            this.SubmittedAt = submitted > ExpiresAt ? ExpiresAt : submitted;
             this.IsSubmitted = true;
+        }
+
+        public bool ManuallyAdjusted { get; private set; }
+        public void AwaitGrading(){if(!IsSubmitted)throw new InvalidOperationException("Submission required.");TotalScore=null;}
+        public void AdjustScore(double score, double max)
+        {
+            if (!IsSubmitted || !double.IsFinite(score) || score < 0 || score > max)
+                throw new ArgumentException("Invalid score.");
+            TotalScore = score;
+            ManuallyAdjusted = true;
         }
 
         public void RecalculateTotalScore(IEnumerable<StudentAnswer> answers)
@@ -190,7 +202,8 @@ namespace CodeCampus.API.Models
 
             ArgumentNullException.ThrowIfNull(answers);
 
-            this.TotalScore = answers.Sum(a => a.EarnedMarks ?? 0);
+            ManuallyAdjusted = false;
+            this.TotalScore = answers.Any(a=>a.EarnedMarks==null)?null:answers.Sum(a => a.EarnedMarks ?? 0);
         }
 
         public bool IsFullyGraded(IEnumerable<StudentAnswer> answers)
@@ -230,7 +243,7 @@ namespace CodeCampus.API.Models
         [ForeignKey(nameof(ExamId))]
         public Exam? Exam { get; private set; }
         //علاقة  الاجابات بالتسليم 
-        public ICollection<StudentAnswer> StudentAnswers { get; set; }
+        public ICollection<StudentAnswer> StudentAnswers { get; set; } = new List<StudentAnswer>();
         //علاقة التسليم بالطالب
         [ForeignKey(nameof(StudentId))]
         public Student? Student { get; private set; }

@@ -1,4 +1,4 @@
-﻿﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using CodeCampus.API.QuestionModels;
@@ -12,56 +12,55 @@ namespace CodeCampus.API.Services
     {
         private readonly AppDbContext db;
 
-        public QuestionService(AppDbContext db)
+        private readonly ClusterBridge? cluster;
+        public QuestionService(AppDbContext db,ClusterBridge? cluster=null)
         {
-            this.db = db;
+            this.db = db;this.cluster=cluster;
         }
 
         public async Task<DisplayQuestionDto> CreateQuestionAsync(CreateQuestionDto dto, int actorUserId, bool isAdmin)
         {
-            var exam = await db.Exams
-                .Include(e => e.Section)
-                .FirstOrDefaultAsync(e => e.Id == dto.ExamId);
+            var batch = await CreateBatchAsync([dto], actorUserId, isAdmin);
+            return batch[0];
+        }
 
-            if (exam == null)
-                throw new KeyNotFoundException($"Exam with ID '{dto.ExamId}' was not found.");
+        public async Task<List<DisplayQuestionDto>> CreateBatchAsync(List<CreateQuestionDto> items, int actorUserId, bool isAdmin)
+        {
+            if (items.Count==0 || items.Any(x=>x.ExamId!=items[0].ExamId)) throw new ArgumentException("Select one exam.");
+            var id=items[0].ExamId;
+            await using var tx=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Exams WHERE Id={id} FOR UPDATE");
+            var exam=await db.Exams.Include(e=>e.Section).SingleOrDefaultAsync(e=>e.Id==id)
+                ?? throw new KeyNotFoundException("Exam not found.");
+            if (!isAdmin && exam.Section!.InstructorId!=actorUserId) throw new UnauthorizedAccessException();
+            if(!await db.Semesters.AnyAsync(x=>x.Id==exam.Section!.SemesterId&&x.IsActive))throw new InvalidOperationException("Inactive semester.");
+            if (exam.Status!=ExamStatus.Draft) throw new InvalidOperationException("Only drafts can be edited.");
+            var questions=items.Select(BuildQuestion).ToList();
+            db.Questions.AddRange(questions);
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            return questions.Select(MapToDisplayDto).ToList();
+        }
 
-            if (!isAdmin && exam.Section?.InstructorId != actorUserId)
-                throw new UnauthorizedAccessException("You can only add questions to exams in your own sections.");
-
-            if (exam.Status != ExamStatus.Draft)
-                throw new InvalidOperationException("Questions can only be added to draft exams.");
-
+        private static Question BuildQuestion(CreateQuestionDto dto)
+        {
             Question question = dto.QuestionType switch
             {
-                QuestionType.MultipleChoice => new MultipleChoiceQuestion(
-                    dto.ExamId,
-                    dto.QuestionText,
-                    dto.Marks,
-                    dto.OptionJson ?? throw new ArgumentException("OptionJson is required for multiple-choice questions."),
-                    dto.CorrectAnswer ?? throw new ArgumentException("CorrectAnswer is required.")),
-
-                QuestionType.TrueFalse => new True_FalseQuestion(
-                    dto.ExamId,
-                    dto.QuestionText,
-                    dto.Marks,
-                    dto.CorrectAnswer ?? throw new ArgumentException("CorrectAnswer is required.")),
-
-                QuestionType.Coding => new CodingQuestion(
-                    dto.ExamId,
-                    dto.QuestionText,
-                    dto.Marks,
-                    dto.ProgrammingLanguage ?? throw new ArgumentException("ProgrammingLanguage is required for coding questions."),
-                    string.IsNullOrWhiteSpace(dto.CorrectAnswer) ? null : dto.CorrectAnswer.Trim(),
-                    dto.StarterCode),
-
+                QuestionType.MultipleChoice => new MultipleChoiceQuestion(dto.ExamId,dto.QuestionText,dto.Marks,
+                    dto.OptionJson ?? throw new ArgumentException("Choices required."), dto.CorrectAnswer ?? throw new ArgumentException("Answer required.")),
+                QuestionType.TrueFalse => new True_FalseQuestion(dto.ExamId,dto.QuestionText,dto.Marks,
+                    dto.CorrectAnswer ?? throw new ArgumentException("Answer required.")),
+                QuestionType.Coding => new CodingQuestion(dto.ExamId,dto.QuestionText,dto.Marks,
+                    dto.ProgrammingLanguage ?? throw new ArgumentException("Language required."),
+                    string.IsNullOrWhiteSpace(dto.CorrectAnswer)?null:dto.CorrectAnswer.Trim(),dto.StarterCode),
                 _ => throw new ArgumentException("Invalid question type.")
             };
-
-            db.Questions.Add(question);
-            await db.SaveChangesAsync();
-
-            return MapToDisplayDto(question);
+            if (dto.QuestionType!=QuestionType.Coding || question.CorrectAnswer!=null)
+            {
+                question.CorrectAnswer=AnswerKeys.Validate(question,question.CorrectAnswer);
+                question.ExactCodeMatch=dto.QuestionType==QuestionType.Coding;
+            }
+            return question;
         }
 
         public async Task<IEnumerable<DisplayQuestionDto>> GetQuestionsByExamIdAsync(int examId, int actorUserId, bool isAdmin)
@@ -79,7 +78,7 @@ namespace CodeCampus.API.Services
 
             var questions = await db.Questions
                 .AsNoTracking()
-                .Where(q => q.ExamId == examId)
+                .Where(q => q.ExamId == examId).OrderBy(q=>q.Id)
                 .ToListAsync();
 
             return questions.Select(MapToDisplayDto);
@@ -100,18 +99,16 @@ namespace CodeCampus.API.Services
 
             if (actorRole == "Student")
             {
+                var linked=db.Targets(true).Where(x=>x.ActivityId==exam.Id).Select(x=>x.SectionId);
                 bool isEnrolled = await db.Enrollments.AnyAsync(e =>
                     e.StudentId == actorUserId &&
-                    e.SectionId == exam.SectionId &&
+                    linked.Contains(e.SectionId) && e.Section!.IsActive &&
                     e.IsActive);
 
                 if (!isEnrolled)
                     throw new UnauthorizedAccessException("You are not actively enrolled in this exam's section.");
 
-                bool semesterIsActive = await db.Sections
-                    .Where(s => s.Id == exam.SectionId)
-                    .AnyAsync(s => s.Semester != null && s.Semester.IsActive);
-                if (!semesterIsActive || exam.Status != ExamStatus.Published)
+                if (exam.Section?.IsActive != true)
                     throw new InvalidOperationException("Exam questions are not currently available.");
 
                 var now = DateTime.UtcNow;
@@ -126,11 +123,13 @@ namespace CodeCampus.API.Services
 
                 if (!hasActiveAttempt)
                     throw new InvalidOperationException("You must have an active exam attempt to view the questions.");
+                var snapshot=await VersionStore.Read(db,examId,actorUserId,cluster);
+                if(snapshot!=null)return snapshot;
             }
 
             var questions = await db.Questions
                 .AsNoTracking()
-                .Where(q => q.ExamId == examId)
+                .Where(q => q.ExamId == examId).OrderBy(q=>q.Id)
                 .ToListAsync();
 
             return questions.Select(q => new StudentQuestionDto
@@ -148,6 +147,9 @@ namespace CodeCampus.API.Services
 
         public async Task<bool> DeleteQuestionAsync(int questionId, int actorUserId, bool isAdmin)
         {
+            await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+            var parent=await db.Questions.Where(q=>q.Id==questionId).Select(q=>q.ExamId).SingleOrDefaultAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Exams WHERE Id={parent} FOR UPDATE");
             var question = await db.Questions
                 .Include(q => q.Exam)
                     .ThenInclude(e => e!.Section)
@@ -168,6 +170,7 @@ namespace CodeCampus.API.Services
 
             db.Questions.Remove(question);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
             return true;
         }
 

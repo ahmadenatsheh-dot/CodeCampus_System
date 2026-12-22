@@ -1,0 +1,11 @@
+Release build: 0 errors / 0 warnings. Isolated MySQL 8.4 database, local SMTP test receiver and Chromium.
+PASS rename
+PASS admin own
+PASS edit
+PASS delegation
+PASS enroll by number
+PASS staff
+PASS multi
+PASS duplicate
+PASS student
+Preview checks: 11 views at 320, 390, 768, 1024 and 1440 px in Arabic and English, light and dark. No document horizontal overflow. Search, filter, back navigation, instructor form, mobile menu, theme and language controls exercised.

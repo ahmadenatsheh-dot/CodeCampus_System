@@ -22,6 +22,102 @@ namespace CodeCampus.API.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("CodeCampus.API.Models.AccountAction", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Actor")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<int?>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
+                    b.Property<DateTime?>("Until")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "Id");
+
+                    b.ToTable("AccountActions");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.Assignment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<byte[]>("Attachment")
+                        .HasColumnType("longblob");
+
+                    b.Property<DateTime>("DueAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Expected")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.Property<bool>("HoldGrades")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("varchar(5000)");
+
+                    b.Property<int>("Points")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("PublishAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Status")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
+                    b.Property<int>("SectionId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SectionId");
+
+                    b.HasIndex("Status", "PublishAt");
+
+                    b.ToTable("Assignments");
+                });
+
             modelBuilder.Entity("CodeCampus.API.Models.Course", b =>
                 {
                     b.Property<int>("Id")
@@ -44,12 +140,15 @@ namespace CodeCampus.API.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("InstructorId")
+                        .HasColumnType("int");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("tinyint(1)");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CourseCode")
+                    b.HasIndex("InstructorId", "CourseCode")
                         .IsUnique();
 
                     b.ToTable("Courses");
@@ -99,11 +198,17 @@ namespace CodeCampus.API.Migrations
                     b.Property<DateTime?>("EndTime")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("HoldGrades")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<int?>("MaxAllowedViolations")
                         .HasColumnType("int");
 
                     b.Property<int>("MaxAttempts")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("PublishAt")
+                        .HasColumnType("datetime(6)");
 
                     b.Property<int>("SectionId")
                         .HasColumnType("int");
@@ -112,6 +217,7 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<int>("Status")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<string>("Title")
@@ -124,11 +230,14 @@ namespace CodeCampus.API.Migrations
                     b.HasIndex("SectionId", "Title")
                         .IsUnique();
 
+                    b.HasIndex("Status", "PublishAt");
+
                     b.ToTable("Exams");
                 });
 
             modelBuilder.Entity("CodeCampus.API.Models.ExamAttempt", b =>
                 {
+                    b.Property<int?>("OriginSection").HasColumnType("int");
                     b.Property<int>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int");
@@ -150,6 +259,9 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<bool>("IsSubmitted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("ManuallyAdjusted")
                         .HasColumnType("tinyint(1)");
 
                     b.Property<int?>("MaxAllowedViolations")
@@ -184,10 +296,83 @@ namespace CodeCampus.API.Migrations
 
                     b.HasIndex("StudentId");
 
+                    b.HasIndex("IsSubmitted", "ExpiresAt");
+
+                    b.HasIndex("ExamId", "IsSubmitted", "StudentId");
+
                     b.HasIndex("ExamId", "StudentId", "AttemptNumber")
                         .IsUnique();
 
                     b.ToTable("ExamAttempts");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.ExamEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("AttemptId")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("EventKey")
+                        .HasColumnType("char(36)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("OccurredAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AttemptId", "EventKey")
+                        .IsUnique();
+
+                    b.HasIndex("AttemptId", "Id");
+
+                    b.ToTable("ExamEvents");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.HomeworkSubmission", b =>
+                {
+                    b.Property<int?>("OriginSection").HasColumnType("int");
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("varchar(8000)");
+
+                    b.Property<int>("AssignmentId")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("Attachment")
+                        .HasColumnType("longblob");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("double");
+
+                    b.Property<int>("StudentId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SubmittedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentId");
+
+                    b.HasIndex("AssignmentId", "StudentId")
+                        .IsUnique();
+
+                    b.ToTable("HomeworkSubmissions");
                 });
 
             modelBuilder.Entity("CodeCampus.API.Models.Question", b =>
@@ -205,6 +390,9 @@ namespace CodeCampus.API.Migrations
                         .IsRequired()
                         .HasMaxLength(34)
                         .HasColumnType("varchar(34)");
+
+                    b.Property<bool>("ExactCodeMatch")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<int>("ExamId")
                         .HasColumnType("int");
@@ -246,6 +434,10 @@ namespace CodeCampus.API.Migrations
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
+
+                    b.Property<string>("DisplayName")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
 
                     b.Property<int>("InstructorId")
                         .HasColumnType("int");
@@ -326,6 +518,8 @@ namespace CodeCampus.API.Migrations
                     b.Property<int>("QuestionId")
                         .HasColumnType("int");
 
+                    b.Property<int>("Revision").HasColumnType("int");
+
                     b.Property<string>("SelectedAnswer")
                         .HasColumnType("longtext");
 
@@ -359,6 +553,26 @@ namespace CodeCampus.API.Migrations
                         .IsRequired()
                         .HasColumnType("varchar(255)");
 
+                    b.Property<string>("OtpWindows")
+                        .IsConcurrencyToken()
+                        .HasColumnType("longtext");
+
+                    b.Property<DateTime?>("EmailResendAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("RecoveryResendAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("TwoFactorResendAt")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("TwoFactorErrors")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("EmailVerificationCodeExpiresAt")
                         .HasColumnType("datetime(6)");
 
@@ -366,6 +580,7 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("longtext");
 
                     b.Property<int>("EmailVerificationFailedAttempts")
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<int>("FailedLoginAttempts")
@@ -392,15 +607,25 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("PasswordResetCodeHash")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<int>("PasswordResetFailedAttempts")
+                        .IsConcurrencyToken()
+                        .IsConcurrencyToken()
                         .HasColumnType("int");
 
                     b.Property<int>("Role")
                         .HasColumnType("int");
 
+                    b.Property<bool>("Suspended")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<DateTime?>("SuspendedUntil")
+                        .HasColumnType("datetime(6)");
+
                     b.Property<int>("TokenVersion")
+                        .IsConcurrencyToken()
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
                         .HasDefaultValue(1);
@@ -409,6 +634,7 @@ namespace CodeCampus.API.Migrations
                         .HasColumnType("datetime(6)");
 
                     b.Property<string>("TwoFactorCodeHash")
+                        .IsConcurrencyToken()
                         .HasColumnType("longtext");
 
                     b.Property<bool>("TwoFactorEnabled")
@@ -419,11 +645,34 @@ namespace CodeCampus.API.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
+                    b.HasIndex("FullName", "Id")
+                        .HasAnnotation("MySql:IndexPrefixLength", new[] { 100, 0 });
+
+                    b.HasIndex("Suspended", "SuspendedUntil");
+
+                    b.HasIndex("Role", "FullName", "Id")
+                        .HasAnnotation("MySql:IndexPrefixLength", new[] { 0, 100, 0 });
+
                     b.ToTable("Users");
 
                     b.HasDiscriminator().HasValue("User");
 
                     b.UseTphMappingStrategy();
+                });
+
+            modelBuilder.Entity("CourseStaff", b =>
+                {
+                    b.Property<int>("CourseId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TeachingTeamId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CourseId", "TeachingTeamId");
+
+                    b.HasIndex("TeachingTeamId");
+
+                    b.ToTable("CourseStaff");
                 });
 
             modelBuilder.Entity("CodeCampus.API.QuestionModels.CodingQuestion", b =>
@@ -478,7 +727,35 @@ namespace CodeCampus.API.Migrations
                 {
                     b.HasBaseType("CodeCampus.API.Models.User");
 
+                    b.Property<string>("EmployeeNumber")
+                        .HasMaxLength(32)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasIndex("EmployeeNumber")
+                        .IsUnique();
+
                     b.HasDiscriminator().HasValue("Instructor");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.Assignment", b =>
+                {
+                    b.HasOne("CodeCampus.API.Models.Section", "Section")
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.Course", b =>
+                {
+                    b.HasOne("CodeCampus.API.Models.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("InstructorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Owner");
                 });
 
             modelBuilder.Entity("CodeCampus.API.Models.Enrollment", b =>
@@ -530,6 +807,36 @@ namespace CodeCampus.API.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("CodeCampus.API.Models.ExamEvent", b =>
+                {
+                    b.HasOne("CodeCampus.API.Models.ExamAttempt", "Attempt")
+                        .WithMany()
+                        .HasForeignKey("AttemptId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Attempt");
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.HomeworkSubmission", b =>
+                {
+                    b.HasOne("CodeCampus.API.Models.Assignment", "Assignment")
+                        .WithMany("Submissions")
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CodeCampus.API.Models.Student", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Assignment");
+
+                    b.Navigation("Student");
+                });
+
             modelBuilder.Entity("CodeCampus.API.Models.Question", b =>
                 {
                     b.HasOne("CodeCampus.API.Models.Exam", "Exam")
@@ -549,8 +856,8 @@ namespace CodeCampus.API.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("CodeCampus.API.Models_Users.Instructor", "Instructor")
-                        .WithMany("Sections")
+                    b.HasOne("CodeCampus.API.Models.User", "Instructor")
+                        .WithMany()
                         .HasForeignKey("InstructorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
@@ -585,6 +892,26 @@ namespace CodeCampus.API.Migrations
                     b.Navigation("ExamAttempt");
 
                     b.Navigation("Question");
+                });
+
+            modelBuilder.Entity("CourseStaff", b =>
+                {
+                    b.HasOne("CodeCampus.API.Models.Course", null)
+                        .WithMany()
+                        .HasForeignKey("CourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("CodeCampus.API.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("TeachingTeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("CodeCampus.API.Models.Assignment", b =>
+                {
+                    b.Navigation("Submissions");
                 });
 
             modelBuilder.Entity("CodeCampus.API.Models.Course", b =>
@@ -626,11 +953,6 @@ namespace CodeCampus.API.Migrations
                     b.Navigation("Enrollments");
 
                     b.Navigation("ExamAttempts");
-                });
-
-            modelBuilder.Entity("CodeCampus.API.Models_Users.Instructor", b =>
-                {
-                    b.Navigation("Sections");
                 });
 #pragma warning restore 612, 618
         }

@@ -1,4 +1,4 @@
-﻿﻿﻿﻿using CodeCampus.API.DTOs;
+using CodeCampus.API.DTOs;
 using CodeCampus.API.Enums;
 using CodeCampus.API.Models;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +24,7 @@ namespace CodeCampus.API.Services
             if (!isAdmin && section.InstructorId != actorUserId)
                 throw new UnauthorizedAccessException("You can only create exams for your own sections.");
 
+            if(!section.IsActive||!await db.Semesters.AnyAsync(x=>x.Id==section.SemesterId&&x.IsActive&&x.EndDate>DateTime.UtcNow)) throw new InvalidOperationException("Inactive semester.");
             string normalizedTitle = examDto.Title.Trim();
             bool titleExists = await db.Exams.AnyAsync(e =>
                 e.SectionId == examDto.SectionId &&
@@ -47,8 +48,14 @@ namespace CodeCampus.API.Services
                 examDto.MaxAllowedViolations
             );
 
+            exam.HoldGrades = examDto.HoldGrades;
+            exam.SchedulePublication(examDto.PublishAt.HasValue ? NormalizeToUtc(examDto.PublishAt.Value) : null);
+            await using var tx=await db.Database.BeginTransactionAsync();
+            var targets=await db.ValidateTargets(exam.SectionId,examDto.AdditionalSections);
             db.Exams.Add(exam);
             await db.SaveChangesAsync();
+            await db.Link(true,exam.Id,targets);
+            await tx.CommitAsync();
 
             return MapToDisplayDto(exam);
         }
@@ -65,6 +72,7 @@ namespace CodeCampus.API.Services
             if (!isAdmin && exam.Section?.InstructorId != actorUserId)
                 throw new UnauthorizedAccessException("You can only update exams in your own sections.");
 
+            if(!exam.Section!.IsActive||!await db.Semesters.AnyAsync(x=>x.Id==exam.Section!.SemesterId&&x.IsActive&&x.EndDate>DateTime.UtcNow)) throw new InvalidOperationException("Inactive semester.");
             string normalizedTitle = examDto.Title.Trim();
             bool titleExists = await db.Exams.AnyAsync(e =>
                 e.SectionId == exam.SectionId &&
@@ -80,6 +88,7 @@ namespace CodeCampus.API.Services
                 : null;
 
             exam.SetTitle(normalizedTitle);
+            exam.HoldGrades = examDto.HoldGrades;
             exam.SetMaxAttempts(examDto.MaxAttempts);
             exam.SetMaxAllowedViolations(examDto.MaxAllowedViolations);
 
@@ -94,6 +103,7 @@ namespace CodeCampus.API.Services
                 exam.SetDuration(examDto.DurationInMinutes);
             }
 
+            exam.SchedulePublication(examDto.PublishAt.HasValue ? NormalizeToUtc(examDto.PublishAt.Value) : null);
             await db.SaveChangesAsync();
             return MapToDisplayDto(exam);
         }
@@ -111,9 +121,9 @@ namespace CodeCampus.API.Services
                 throw new UnauthorizedAccessException("You can only view exams in your own sections.");
 
             string normalizedTitle = title.Trim().ToLower();
-            var query = db.Exams
+            var match=db.Targets(true);var query = db.Exams
                 .AsNoTracking()
-                .Where(e => e.SectionId == sectionId && e.Title.ToLower() == normalizedTitle);
+                .Where(e => match.Any(x=>x.SectionId==sectionId&&x.ActivityId==e.Id) && e.Title.ToLower() == normalizedTitle);
 
             if (actorRole == "Student")
             {
@@ -126,13 +136,13 @@ namespace CodeCampus.API.Services
                     throw new UnauthorizedAccessException("You are not actively enrolled in this section.");
 
                 bool semesterIsActive = await db.Semesters.AnyAsync(s => s.Id == section.SemesterId && s.IsActive);
-                if (!semesterIsActive)
+                if (!section.IsActive || !semesterIsActive)
                     return null;
 
                 query = query.Where(e => e.Status == ExamStatus.Published);
             }
 
-            var exam = await query.FirstOrDefaultAsync();
+            var retired=db.Retired("exam");var exam = await query.FirstOrDefaultAsync(e=>!retired.Contains(e.Id));
             if (exam == null)
                 return null;
 
@@ -144,7 +154,9 @@ namespace CodeCampus.API.Services
 
         public async Task<IEnumerable<StudentExamDto>> GetAllExamsAsync(bool onlyVisible, int actorUserId, string actorRole)
         {
-            var query = db.Exams.AsNoTracking().AsQueryable();
+            var retired=db.Retired("exam");
+            var links=db.Targets(true);
+            var query = db.Exams.AsNoTracking().Where(e=>e.Section!.Semester!.IsActive&&!retired.Contains(e.Id));
 
             if (actorRole == "Instructor")
             {
@@ -156,9 +168,9 @@ namespace CodeCampus.API.Services
                 query = query.Where(e =>
                     db.Enrollments.Any(en =>
                         en.StudentId == actorUserId &&
-                        en.SectionId == e.SectionId &&
+                        links.Any(x=>x.ActivityId==e.Id&&x.SectionId==en.SectionId)&&en.Section!.IsActive &&
                         en.IsActive) &&
-                    e.Section != null &&
+                    e.Section != null && e.Section.IsActive &&
                     e.Section.Semester != null &&
                     e.Section.Semester.IsActive);
             }
@@ -172,11 +184,12 @@ namespace CodeCampus.API.Services
                 .OrderByDescending(e => e.StartTime)
                 .ToListAsync();
 
-            // قوائم منفصلة وملموسة حتى يُسلسل System.Text.Json حقل MaxAllowedViolations للأدمن والمدرّس فقط
-            if (actorRole is "Admin" or "Instructor")
-                return exams.Select(MapToDisplayDto).ToList();
-
-            return exams.Select(MapToStudentDto).ToList();
+            var ids=exams.Select(e=>e.Id).ToArray();
+            var targets=(await links.Where(x=>ids.Contains(x.ActivityId)).ToListAsync()).ToLookup(x=>x.ActivityId,x=>x.SectionId);
+            if(actorRole is "Admin" or "Instructor")
+                return exams.Select(e=>MapToDisplayDto(e) with {SectionIds=targets[e.Id].ToArray()}).ToList();
+            var mine=await db.Enrollments.Where(x=>x.StudentId==actorUserId&&x.IsActive&&x.Section!.IsActive).Select(x=>x.SectionId).ToListAsync();
+            return exams.Where(e=>targets[e.Id].Any(x=>mine.Contains(x))).Select(e=>MapToStudentDto(e) with {SectionId=targets[e.Id].First(x=>mine.Contains(x))}).ToList();
         }
 
         public async Task<StudentExamDto?> GetExamByIdAsync(int examId, int actorUserId, string actorRole)
@@ -194,9 +207,10 @@ namespace CodeCampus.API.Services
 
             if (actorRole == "Student")
             {
+                var linked=db.Targets(true).Where(x=>x.ActivityId==exam.Id).Select(x=>x.SectionId);
                 bool isEnrolled = await db.Enrollments.AnyAsync(e =>
                     e.StudentId == actorUserId &&
-                    e.SectionId == exam.SectionId &&
+                    linked.Contains(e.SectionId) && e.Section!.IsActive &&
                     e.IsActive);
 
                 if (!isEnrolled)
@@ -205,7 +219,7 @@ namespace CodeCampus.API.Services
                 bool semesterIsActive = await db.Sections
                     .Where(s => s.Id == exam.SectionId)
                     .AnyAsync(s => s.Semester != null && s.Semester.IsActive);
-                if (!semesterIsActive || !exam.IsVisibleToStudents)
+                if (exam.Section?.IsActive != true || !semesterIsActive || !exam.IsVisibleToStudents || await db.Retired("exam").ContainsAsync(exam.Id))
                     return null;
             }
 
@@ -239,22 +253,22 @@ namespace CodeCampus.API.Services
 
                 bool semesterIsActive = await db.Semesters.AnyAsync(s =>
                     s.Sections.Any(section => section.Id == sectionId) && s.IsActive);
-                if (!semesterIsActive)
+                if (!section.IsActive || !semesterIsActive)
                     return Array.Empty<StudentExamDto>();
 
                 onlyVisible = true;
             }
 
-            var query = db.Exams
-                .AsNoTracking()
-                .Where(e => e.SectionId == sectionId);
+            var related=db.Targets(true).Where(x=>x.SectionId==sectionId).Select(x=>x.ActivityId);
+            var query=db.Exams.AsNoTracking().Where(e=>related.Contains(e.Id));
 
             if (onlyVisible)
             {
                 query = query.Where(e => e.Status == ExamStatus.Published);
             }
 
-            var exams = await query
+            var retired=db.Retired("exam");
+            var exams = await query.Where(e=>!retired.Contains(e.Id))
                 .OrderBy(e => e.StartTime)
                 .ToListAsync();
 
@@ -267,6 +281,8 @@ namespace CodeCampus.API.Services
 
         public async Task<bool> PublishExamAsync(int examId, int actorUserId, bool isAdmin)
         {
+            await using var tx=await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Exams WHERE Id={examId} FOR UPDATE");
             var exam = await db.Exams
                 .Include(e => e.Questions)
                 .Include(e => e.Section)
@@ -278,11 +294,13 @@ namespace CodeCampus.API.Services
             if (!isAdmin && exam.Section?.InstructorId != actorUserId)
                 throw new UnauthorizedAccessException("You can only publish exams in your own sections.");
 
+            if(!await db.Semesters.AnyAsync(s=>s.Id==exam.Section!.SemesterId&&s.IsActive&&s.EndDate>DateTime.UtcNow))throw new InvalidOperationException("Inactive semester.");
             if (!exam.Questions.Any())
                 throw new InvalidOperationException("Cannot publish an exam with no questions.");
 
             exam.Publish();
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
             return true;
         }
 
@@ -366,6 +384,8 @@ namespace CodeCampus.API.Services
                 StartTime = exam.StartTime,
                 EndTime = exam.EndTime,
                 MaxAttempts = exam.MaxAttempts,
+                PublishAt = exam.PublishAt,
+                HoldGrades = exam.HoldGrades,
                 Status = exam.Status,
                 MaxAllowedViolations = exam.MaxAllowedViolations,
                 IsUpcoming = exam.IsUpcoming,

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0a0a0c" />
+    <script>
+      const storedMode = localStorage.getItem('cc-mode');
+      document.documentElement.dataset.mode = storedMode === 'dark' || storedMode === 'light'
+        ? storedMode : 'dark';
+      document.querySelector('meta[name="theme-color"]').content =
+        document.documentElement.dataset.mode === 'dark' ? '#0a0a0c' : '#faf9f6';
+    </script>
+    <title>CodeCampus v4.0</title>
+    <link rel="icon" href="mark.svg" />
+    <link rel="stylesheet" href="style.css?v=4.4.0" />
+    <link rel="stylesheet" href="identity.css?v=4.4.0" />
+    <link rel="stylesheet" href="workspace.css?v=4.4.0" />
+    <link rel="stylesheet" href="assessment.css?v=4.4.0" />
+    <link rel="stylesheet" href="records.css?v=4.4.0" />
+  <link rel="stylesheet" href="integrated.css?v=4.4.0" />
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <div id="toast" role="status"></div>
+    <script src="icons.js?v=4.4.0"></script>
+    <script src="coursework.js?v=4.4.0"></script>
+    <script src="identity.js?v=4.4.0"></script>
+    <script src="workspace.js?v=4.4.0"></script>
+    <script src="assessment.js?v=4.4.0"></script>
+    <script src="covers.js?v=4.4.0"></script>
+    <script src="terms.js?v=4.4.0"></script>
+    <script src="session.js?v=4.4.0"></script>
+    <script src="app.js?v=4.4.0"></script>
+  </body>
+</html>
