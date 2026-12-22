@@ -58,6 +58,8 @@ namespace CodeCampus.API.DTOs
 
     public record StudentExamDto
     {
+        public DateTime? PublishAt { get; init; }
+        public ExamStatus Status { get; init; }
         public int[]? SectionIds {get;init;}
         public int Id { get; init; }
         public int SectionId { get; init; }
@@ -73,9 +75,7 @@ namespace CodeCampus.API.DTOs
 
     public record DisplayExamDto : StudentExamDto
     {
-        public DateTime? PublishAt { get; init; }
         public bool HoldGrades { get; init; }
-        public ExamStatus Status { get; init; }
         public int? MaxAllowedViolations { get; init; }
     }
 }

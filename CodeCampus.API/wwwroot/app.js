@@ -220,6 +220,7 @@ async function api(path, data, method = data ? "POST" : "GET") {
       /already registered|already in use|already exists/i,
       "البيانات مسجلة مسبقاً.",
     ],
+    [/already enrolled in another section of this course/i, "لا يمكن التسجيل في شعبتين للمادة نفسها خلال الفصل نفسه."],
     [/enrolled/i, "تحقق من تسجيل الطالب في الشعبة."],
     [/capacity/i, "الشعبة ممتلئة."],
     [/expired/i, "انتهت المهلة. اطلب رمزاً جديداً."],
@@ -401,10 +402,11 @@ async function load(navigation = false) {
     admin = user.role === "Admin";
     sem = term;
     sections = classes;
-    exams = tests
+    const listed = item => !student || item.status !== 1 || !!item.publishAt;
+    exams = tests.filter(listed)
       .filter((e) => by(classes, e.sectionId)||tries.some(a=>a.examId===e.id&&!a.isSubmitted))
       .sort((a, b) => utc(a.startTime) - utc(b.startTime));
-    homework = tasks.filter((h) => by(classes, h.sectionId));
+    homework = tasks.filter(listed).filter((h) => by(classes, h.sectionId));
     attempts = tries;
     if(!history.state?.visit)rememberPage(false);
     render();
@@ -523,9 +525,9 @@ const active = (e) =>
     attempts.find(
       (a) => a.examId === e.id && !a.isSubmitted && utc(a.expiresAt) > now(),
     ),
-  future = (e) => utc(e.startTime) > now(),
+  future = (e) => (student && e.status === 1 && !!e.publishAt) || utc(e.startTime) > now(),
   available = (e) =>
-    !future(e) &&
+    (!student || e.status !== 1) && !future(e) &&
     (!e.endTime || utc(e.endTime) >= now()) &&
     attempts.filter((a) => a.examId === e.id).length < e.maxAttempts,
   upcoming = (e) => active(e) || future(e) || available(e),
@@ -970,6 +972,7 @@ async function showExam(e) {
     e.maxAttempts +
     "</b>";
   if (student) {
+    if (draft) body += publicationTime(e);
     body += a
       ? btn("resume:" + e.id, t("استكمال الامتحان", "Resume exam"), "play")
       : available(e)

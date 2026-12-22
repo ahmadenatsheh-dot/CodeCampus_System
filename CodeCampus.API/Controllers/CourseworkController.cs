@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using CodeCampus.API.Models;
+using CodeCampus.API.Enums;
 using CodeCampus.API.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,18 +22,25 @@ public class CourseworkController(AppDbContext db,ClusterBridge bridge) : Contro
         if (User.IsInRole("Instructor")) return sections.Where(s => s.InstructorId == uid);
         return sections.Where(s => s.IsActive && s.Enrollments.Any(e => e.IsActive && e.StudentId == uid));
     }
-    private IQueryable<Assignment> Visible()
+    private IQueryable<Assignment> InScope()
     {
         var ids = Scope().Select(s => s.Id);
         var linked=db.Targets(false).Where(x=>ids.Contains(x.SectionId)).Select(x=>x.ActivityId);
         var retired=db.Retired("work");var assignments = db.Assignments.Where(a => linked.Contains(a.Id)&&!retired.Contains(a.Id));
-        return Student ? assignments.Where(a => a.Status == CodeCampus.API.Enums.ExamStatus.Published) : assignments;
+        return assignments;
+    }
+
+    private IQueryable<Assignment> Visible()
+    {
+        var assignments = InScope();
+        return Student ? assignments.Where(a => a.Status == ExamStatus.Published) : assignments;
     }
 
     [HttpGet]
     public async Task<IActionResult> List()
     {
         var student = Student;
+        if (student) await PublicationWorker.PublishDueAssignmentsAsync(db);
         var uid = Uid;
         var scopes=Scope().Select(s=>s.Id);var targets=(await db.Targets(false).Where(x=>scopes.Contains(x.SectionId)).ToListAsync()).ToLookup(x=>x.ActivityId,x=>x.SectionId);
         var list=await Visible().OrderBy(a => a.DueAt).Select(a => new {
@@ -41,8 +49,21 @@ public class CourseworkController(AppDbContext db,ClusterBridge bridge) : Contro
             Count = a.Submissions.Count(s => !student || s.StudentId == uid),
             Score = a.Submissions.Where(s => s.StudentId == uid && !a.HoldGrades).Select(s => s.Score).FirstOrDefault()
         }).ToListAsync();
-        return Ok(list.Where(a=>targets.Contains(a.Id)).Select(a=>new{a.Id,a.Title,a.Instructions,a.DueAt,a.Points,a.Expected,a.HasFile,a.HoldGrades,a.ShortAnswer,a.Count,a.Score,
-            sectionId=student?targets[a.Id].First():a.SectionId,sectionIds=targets[a.Id],status=(int)a.Status,publishAt=a.PublishAt}));
+        var published = list.Where(a=>targets.Contains(a.Id)).Select(a=>new{a.Id,a.Title,a.Instructions,a.DueAt,a.Points,a.Expected,a.HasFile,a.HoldGrades,a.ShortAnswer,a.Count,a.Score,
+            sectionId=student?targets[a.Id].First():a.SectionId,sectionIds=targets[a.Id],status=(int)a.Status,publishAt=a.PublishAt});
+        if (!student) return Ok(published);
+
+        // No instructions, file, answer or submission data in scheduled notices.
+        var now = DateTime.UtcNow;
+        var scheduled = await InScope().AsNoTracking()
+            .Where(a => a.Status == ExamStatus.Draft && a.PublishAt.HasValue && a.PublishAt > now
+                && a.DueAt > a.PublishAt && a.Section.IsActive && a.Section.Semester!.IsActive)
+            .Select(a => new { a.Id, a.Title, a.PublishAt, a.DueAt }).ToListAsync();
+        var rows = published.Select(a => (a.DueAt, Item: (object)a))
+            .Concat(scheduled.Where(a => targets.Contains(a.Id)).Select(a =>
+                (a.DueAt, Item: (object)new { a.Id, a.Title, a.PublishAt, a.DueAt,
+                    sectionId = targets[a.Id].First(), status = (int)ExamStatus.Draft })));
+        return Ok(rows.OrderBy(x => x.DueAt).Select(x => x.Item).ToList());
     }
 
     private static async Task<byte[]?> ReadPdf(IFormFile? file)
@@ -60,7 +81,7 @@ public class CourseworkController(AppDbContext db,ClusterBridge bridge) : Contro
     public async Task<IActionResult> Create([FromForm] int sectionId, [FromForm] string title,
         [FromForm] string? instructions, [FromForm] DateTimeOffset dueAt, [FromForm] int points,
         [FromForm] bool holdGrades, [FromForm] string? expected, IFormFile? file,
-        [FromForm] string? publishMode = "immediate", [FromForm] DateTimeOffset? publishAt = null,
+        [FromForm] string? publishMode = null, [FromForm] DateTimeOffset? publishAt = null,
         [FromForm] int[]? additionalSections=null, [FromRoute] int? id=null)
     {
         if (!await Scope().AnyAsync(s => s.Id == sectionId && s.IsActive)) return NotFound();
@@ -76,6 +97,8 @@ public class CourseworkController(AppDbContext db,ClusterBridge bridge) : Contro
             if (draft.Status != CodeCampus.API.Enums.ExamStatus.Draft) return Conflict();
             if (additionalSections?.Length > 0) return BadRequest();
         }
+        // A missing mode on an edit must never publish a draft.
+        if (draft == null && publishMode == null) publishMode = "immediate";
         if (pdf?.Length == 0 || string.IsNullOrWhiteSpace(title) || title.Length > 150 ||
             instructions?.Length > 5000 || expected?.Length > 300 || points is < 1 or > 10000 ||
             dueAt <= DateTimeOffset.UtcNow || (pdf == null && draft?.Attachment == null && string.IsNullOrWhiteSpace(instructions)) ||

@@ -1,46 +1,60 @@
 x-app: &app
   build: .
+  restart: unless-stopped
   environment:
-    ConnectionStrings__Connection: "Server=db;Database=campus;User=campus;Password=${MYSQL_PASSWORD:?set alphanumeric password}"
-    Jwt__Key: "${JWT_KEY:?generate random key}"
-    AdminSeed__FullName: "${ADMIN_NAME:-Campus Administrator}"
-    AdminSeed__Email: "${ADMIN_EMAIL:?set local administrator email}"
-    AdminSeed__Password: "${ADMIN_PASSWORD:?set local administrator password}"
-    Smtp__Host: mail
-    Smtp__Username: campus@example.test
-    Smtp__Password: local-only
-    Smtp__EnableSsl: "false"
-    Smtp__Port: "1025"
-    Smtp__FromEmail: campus@example.test
+    ASPNETCORE_ENVIRONMENT: Production
+    ASPNETCORE_HTTP_PORTS: 8080
+    ConnectionStrings__Connection: "Server=db;Port=3306;Database=campus;User=campus;Password=${MYSQL_PASSWORD:?set MYSQL_PASSWORD}"
+    Jwt__Key: "${JWT_KEY:?set JWT_KEY}"
+    AdminSeed__FullName: "${ADMIN_NAME:-CodeCampus Administrator}"
+    AdminSeed__Email: "${ADMIN_EMAIL:?set ADMIN_EMAIL}"
+    AdminSeed__Password: "${ADMIN_PASSWORD:?set ADMIN_PASSWORD}"
+    Smtp__Host: "${SMTP_HOST:-smtp.gmail.com}"
+    Smtp__Port: "${SMTP_PORT:-587}"
+    Smtp__EnableSsl: "${SMTP_SSL:-true}"
+    Smtp__Username: "${SMTP_USERNAME:?set SMTP_USERNAME}"
+    Smtp__Password: "${SMTP_PASSWORD:?set SMTP_PASSWORD}"
+    Smtp__FromEmail: "${SMTP_FROM_EMAIL:?set SMTP_FROM_EMAIL}"
+    Smtp__FromName: "CodeCampus"
+    Academic__StudentDomains__0: "${STUDENT_EMAIL_DOMAIN:-ppu.edu.ps}"
 services:
   db:
     image: mysql:8.4
+    restart: unless-stopped
     environment:
       MYSQL_RANDOM_ROOT_PASSWORD: "yes"
       MYSQL_PASSWORD: "${MYSQL_PASSWORD}"
       MYSQL_USER: campus
       MYSQL_DATABASE: campus
-    volumes: [mysql-data:/var/lib/mysql]
+    volumes:
+      - mysql-data:/var/lib/mysql
     healthcheck:
-      test: ["CMD","mysqladmin","ping","-h","127.0.0.1"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
       interval: 5s
       timeout: 4s
       retries: 40
-  mail:
-    image: axllent/mailpit:latest
-    ports: ["127.0.0.1:8025:8025"]
   migrate:
     <<: *app
+    restart: "no"
     command: ["--migrate-only=true"]
     depends_on:
-      db: {condition: service_healthy}
+      db:
+        condition: service_healthy
   web:
     <<: *app
     depends_on:
-      migrate: {condition: service_completed_successfully}
-      mail: {condition: service_started}
-    ports: ["127.0.0.1:8080:8080"]
-    volumes: [media:/app/App_Data]
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - media:/app/App_Data
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--url", "http://web:8080"]
+    depends_on:
+      - web
 volumes:
   mysql-data:
   media:

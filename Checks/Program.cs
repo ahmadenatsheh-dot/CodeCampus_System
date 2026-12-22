@@ -158,6 +158,20 @@ try
     try {await courses.CreateCourseAsync(new(){CourseName="Duplicate",CourseCode="5071"},teacher.Id,false);throw new Exception("duplicate");}
     catch(InvalidOperationException){Check(true,"per instructor course code uniqueness");}
     var independent=await courses.CreateCourseAsync(new(){CourseName="Independent",CourseCode="5071"},teacherAccount.Id,false);
+    var otherOwnerSection = await sections.CreateSectionAsync(new(){CourseId=independent.Id,SectionNumber=1},teacherAccount.Id,false);
+    var register = new EnrollmentService(db);
+    async Task ExpectCourseConflict(Func<Task> call)
+    {
+        try { await call(); }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("another section of this course"))
+        { Check(true, "duplicate course enrollment blocked"); return; }
+        throw new Exception("Duplicate course enrollment accepted");
+    }
+    await ExpectCourseConflict(() => register.EnrollByJoinCodeAsync(student.Id,new(){JoinCode=otherOwnerSection.JoinCode!}));
+    await ExpectCourseConflict(() => register.CreateEnrollmentAsync(new(){StudentId=student.Id,SectionId=owned.Id},teacher.Id,false));
+    await ExpectCourseConflict(() => register.AddStudentsByEmailAsync(new(){SectionId=owned.Id,Emails=[student.Email]},teacher.Id,false));
+    var originId = await db.Enrollments.Where(e=>e.StudentId==student.Id && e.SectionId==section.Id).Select(e=>e.Id).SingleAsync();
+    await ExpectCourseConflict(() => register.UpdateEnrollmentAsync(originId,new(){SectionId=owned.Id},teacher.Id,false));
     await courses.DeactivateCourseAsync(independent.Id);
     Check((await courses.GetCourseByIdAsync(module.Id))!.IsActive && !(await courses.GetCourseByIdAsync(independent.Id))!.IsActive,"same number independent owners");
     var second=await db.Students.SingleAsync(u=>u.Email=="new@campus.edu");
@@ -196,7 +210,22 @@ try
     var manualWork = new Assignment { SectionId=section.Id, Title="Manual homework", DueAt=DateTime.UtcNow.AddHours(4), Points=5, Status=CodeCampus.API.Enums.ExamStatus.Draft };
     db.AddRange(scheduledWork,manualWork);
     await db.SaveChangesAsync();
-    Check(await PublicationWorker.PublishDueAssignmentsAsync(db)==0,"homework scheduled and manual drafts remain hidden");
+    Check(await PublicationWorker.PublishDueAssignmentsAsync(db)==0,"no early assignment publication");
+    var viewer = new CodeCampus.API.Controllers.CourseworkController(db,null!);
+    viewer.ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext {
+        HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext {
+            User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                new[] { new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, student.Id.ToString()),
+                        new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "Student") }, "test"))
+        }
+    };
+    var workResponse = (Microsoft.AspNetCore.Mvc.OkObjectResult)await viewer.List();
+    var notices = JsonSerializer.SerializeToElement(workResponse.Value, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+    var scheduledNotice = notices.EnumerateArray().Single(x=>x.GetProperty("id").GetInt32()==scheduledWork.Id);
+    Check(scheduledNotice.GetProperty("publishAt").ValueKind==JsonValueKind.String &&
+        !scheduledNotice.TryGetProperty("instructions",out _) && !scheduledNotice.TryGetProperty("expected",out _) &&
+        !scheduledNotice.TryGetProperty("hasFile",out _) &&
+        !notices.EnumerateArray().Any(x=>x.GetProperty("id").GetInt32()==manualWork.Id),"assignment notices exclude content and manual drafts");
     await db.Assignments.Where(a=>a.Id==scheduledWork.Id).ExecuteUpdateAsync(x=>x.SetProperty(a=>a.PublishAt,DateTime.UtcNow.AddMinutes(-1)));
     Check(await PublicationWorker.PublishDueAssignmentsAsync(db)==1 && await PublicationWorker.PublishDueAssignmentsAsync(db)==0,"homework scheduled publication once");
     Check(await db.Assignments.AnyAsync(a=>a.Id==scheduledWork.Id&&a.Status==CodeCampus.API.Enums.ExamStatus.Published&&a.PublishAt==null) &&
@@ -209,7 +238,11 @@ try
     Check(!await db.Questions.AnyAsync(x=>x.ExamId==scheduled.Id),"bad batch not partially saved");
     await qs.CreateBatchAsync([item,item with{QuestionText="Second?"}],teacher.Id,false);
     await qs.CreateQuestionAsync(item with{ExamId=manual.Id},teacher.Id,false);
-    Check(await PublicationWorker.PublishDueAsync(db)==0,"future and manual drafts remain hidden");
+    Check(await PublicationWorker.PublishDueAsync(db)==0,"no early exam publication");
+    var previews = (await exams.GetAllExamsAsync(false,student.Id,"Student")).ToList();
+    Check(previews.Any(e=>e.Id==scheduled.Id && e.PublishAt.HasValue && e.IsUpcoming && !e.CanStartNewAttempt)
+        && !previews.Any(e=>e.Id==manual.Id),"scheduled exam notice only");
+    Check(await exams.GetExamByIdAsync(scheduled.Id,student.Id,"Student")==null,"scheduled exam details inaccessible");
     await db.Exams.Where(x=>x.Id==scheduled.Id).ExecuteUpdateAsync(x=>x.SetProperty(e=>e.PublishAt,DateTime.UtcNow.AddMinutes(-1)));
     db.ChangeTracker.Clear();
     Check(await PublicationWorker.PublishDueAsync(db)==1 && await PublicationWorker.PublishDueAsync(db)==0,"scheduled publication once");
@@ -219,6 +252,7 @@ try
     var draft = await exams.CreateExamAsync(new(){SectionId=section.Id,Title="Cancel schedule",DurationInMinutes=30,
         StartTime=DateTime.UtcNow.AddHours(3),PublishAt=DateTime.UtcNow.AddHours(1)},teacher.Id,false);
     var changed=await exams.UpdateExamAsync(draft.Id,new(){Title=draft.Title,DurationInMinutes=30,StartTime=draft.StartTime,PublishAt=null},teacher.Id,false);
+    Check(!(await exams.GetAllExamsAsync(false,student.Id,"Student")).Any(e=>e.Id==draft.Id),"cancelled notice disappears");
     Check(changed!.PublishAt==null && changed.Status==CodeCampus.API.Enums.ExamStatus.Draft,"schedule can return to manual draft");
     await Reject(()=>exams.CreateExamAsync(new(){SectionId=section.Id,Title="Too late",DurationInMinutes=30,
         StartTime=DateTime.UtcNow.AddHours(1),EndTime=DateTime.UtcNow.AddHours(2),PublishAt=DateTime.UtcNow.AddHours(3)},teacher.Id,false),"publication after entry window rejected");

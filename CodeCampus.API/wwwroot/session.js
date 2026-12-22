@@ -1,10 +1,17 @@
 "use strict";
+// randomUUID is unavailable on ordinary HTTP LAN addresses; getRandomValues is supported there.
+function signalUuid(){
+ if(typeof crypto.randomUUID === "function")return crypto.randomUUID();
+ const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
+ const h=Array.from(b,v=>v.toString(16).padStart(2,"0")).join("");
+ return h.slice(0,8)+"-"+h.slice(8,12)+"-"+h.slice(12,16)+"-"+h.slice(16,20)+"-"+h.slice(20);
+}
 // The server owns the decision. Serialize signals after outstanding saves in this attempt.
 function recordSignal(type) {
  const x=examSession;
  if(!x||x.finishing)return;
  flush(x);
- const eventKey=crypto.randomUUID();
+ const eventKey=signalUuid();
  x.signals??=new Map();x.signals.set(eventKey,type);sendSignal(x,eventKey,type)
 }
 function sendSignal(x,eventKey,type){
@@ -45,7 +52,7 @@ function editorClipboard(ev){
   }else{
     const text=editor.value.slice(editor.selectionStart,editor.selectionEnd);
     if(!text)return;
-    x.clip={text,key,nonce:crypto.randomUUID()};
+    x.clip={text,key,nonce:signalUuid()};
     ev.clipboardData.setData("text/plain",text);ev.clipboardData.setData(clipType,x.clip.nonce);
     if(ev.type==="cut"){editor.setRangeText("",editor.selectionStart,editor.selectionEnd,"end");editor.dispatchEvent(new Event("input",{bubbles:true}))}
     return;
@@ -60,11 +67,28 @@ document.addEventListener("contextmenu",e=>{if(examSession&&e.target.id!=="answe
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&examSession)recordSignal(3)});
 document.addEventListener("keyup",ev=>{if(ev.key==="PrintScreen")recordSignal(1)});
 function blockedLabel(){return t("الحساب محظور. راجع إدارة المنصة.","Your account is suspended. Contact the administrator.")}
+function publicationChanged(next, current) {
+ const known = new Map(current.map(item => [item.id, item]));
+ return next.length !== current.length || next.some(item => {
+   const old = known.get(item.id);
+   return !old || old.status !== item.status || old.publishAt !== item.publishAt ||
+     old.title !== item.title || old.startTime !== item.startTime || old.dueAt !== item.dueAt;
+ });
+}
 function checkSession(){
  if(token && me && !demo && !document.hidden)api("Auth/session").then(async()=>{
    if(!examSession&&!activeScreen()&&!detail&&["home","exams","homework","sections","results","calendar"].includes(page)){
      const term=await api("Semester/active");
-     if(me&&!examSession&&term.id!==sem?.id)await load()
+     if(me&&!examSession&&term.id!==sem?.id)await load();
+     else if(student&&!examSession&&!activeScreen()&&!detail){
+       const key=request;
+       const [tests,tasks]=await Promise.all([api("Exam"),api("coursework")]);
+       if(key===request&&!examSession&&!activeScreen()&&!detail&&student){
+         const nextExams=tests.filter(e=>by(sections,e.sectionId)||attempts.some(a=>a.examId===e.id&&!a.isSubmitted));
+         const nextTasks=tasks.filter(h=>by(sections,h.sectionId));
+         if(publicationChanged(nextExams,exams)||publicationChanged(nextTasks,homework))await load(true);
+       }
+     }
    }
  }).catch(()=>{});
 }

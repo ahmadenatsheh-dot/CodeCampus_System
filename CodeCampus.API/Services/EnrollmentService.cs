@@ -15,6 +15,20 @@ namespace CodeCampus.API.Services
             this.db = db;
         }
 
+        // Every caller holds a serializable transaction through SaveChanges and commit.
+        private async Task CheckCourseAsync(Section target, int[] studentIds, int? movingId = null)
+        {
+            var code = await db.Courses.Where(c => c.Id == target.CourseId)
+                .Select(c => c.CourseCode).SingleAsync();
+            var active = db.Enrollments.Where(e => e.IsActive && studentIds.Contains(e.StudentId)
+                && e.Section!.SemesterId == target.SemesterId);
+            if (movingId.HasValue)
+                active = active.Where(e => e.Id != movingId.Value);
+            if (await active.AnyAsync(e => e.Section!.CourseId == target.CourseId ||
+                e.Section!.Course!.CourseCode == code))
+                throw new InvalidOperationException("Already enrolled in another section of this course this semester.");
+        }
+
         public async Task<DisplayEnrollmentDto> CreateEnrollmentAsync(CreateEnrollmentDto createEnrollmentDto, int actorUserId, bool isAdmin)
         {
             await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
@@ -40,6 +54,7 @@ namespace CodeCampus.API.Services
             if (alreadyEnrolled)
                 throw new InvalidOperationException("The student is already enrolled in this section.");
 
+            await CheckCourseAsync(section, new[] { createEnrollmentDto.StudentId });
             if (section.MaxCapacity.HasValue)
             {
                 int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == section.Id && e.IsActive);
@@ -96,6 +111,7 @@ namespace CodeCampus.API.Services
             var studentIds = students.Select(s => s.Id).ToList();
             var existing=await db.Enrollments.Where(e=>e.SectionId==section.Id&&studentIds.Contains(e.StudentId)).ToListAsync();
             if(existing.Any(x=>x.IsActive)) throw new InvalidOperationException("One or more students are already enrolled in this section.");
+            await CheckCourseAsync(section, studentIds.ToArray());
 
             if (section.MaxCapacity.HasValue)
             {
@@ -157,6 +173,7 @@ namespace CodeCampus.API.Services
             var prior = await db.Enrollments.SingleOrDefaultAsync(e=>e.StudentId==studentId && e.SectionId==section.Id);
             if (prior?.IsActive==true)
                 throw new InvalidOperationException("You are already enrolled in this section.");
+            await CheckCourseAsync(section, new[] { studentId });
 
             if (section.MaxCapacity.HasValue)
             {
@@ -261,6 +278,7 @@ namespace CodeCampus.API.Services
             if (duplicateExists)
                 throw new InvalidOperationException("Student is already enrolled in this section.");
 
+            await CheckCourseAsync(targetSection, new[] { enrollment.StudentId }, enrollmentId);
             if (targetSection.MaxCapacity.HasValue && enrollment.SectionId != targetSection.Id)
             {
                 int currentCount = await db.Enrollments.CountAsync(e => e.SectionId == targetSection.Id && e.IsActive);

@@ -51,8 +51,12 @@ function gradeBadge(score,points){
   if(score == null)return ccBadge(t("بانتظار العلامة","Pending grade"),"wait");
   return '<span class="ccBadge cc-good"><bdi dir="ltr">'+esc(points == null ? String(score) : score+" / "+points)+'</bdi></span>';
 }
+function publicationTime(item) {
+  return '<p>' + t("موعد النشر", "Publication time") + " · " +
+    esc(date(item.publishAt)) + " " + esc(time(item.publishAt)) + "</p>";
+}
 function workRow(h) {
-  const draft = !student && h.status === 1;
+  const draft = h.status === 1;
   const label = draft ? (h.publishAt ? t("مجدول","Scheduled")+" · "+date(h.publishAt)+" "+time(h.publishAt) : t("مسودة","Draft"))
     : !student ? ccCount(h.count,"sent")
     : utc(h.dueAt)<now() ? t("انتهى الموعد","Closed") : t("مطلوب","To do");
@@ -148,6 +152,13 @@ function releaseButton(id, exam) {
   );
 }
 async function openTask(h) {
+  if (student && h.status === 1) {
+    if (!h.publishAt) return;
+    openScreen(h.title, scheduleContext(by(sections,h.sectionId)) + publicationTime(h) +
+      '<p>' + t("آخر موعد للتسليم", "Due date") + " · " + esc(date(h.dueAt)) + " " + esc(time(h.dueAt)) + "</p>");
+    if (activeScreen()) activeScreen().dataset.work = h.id;
+    return;
+  }
   const file = (sid) =>
     btn(
       "pdf:" + h.id + ":" + sid,
@@ -234,7 +245,7 @@ async function postTask(form, id, draft = null) {
   )
     throw Error(t("اكتب نصاً أو أرفق ملفاً", "Add text or a file"));
   if (!id) {
-    const mode = data.get("publishMode") || "immediate";
+    const mode = data.get("publishMode");
     if (!['manual','immediate','scheduled'].includes(mode)) throw Error(t("اختر طريقة النشر", "Choose a publication mode"));
     if (mode === "scheduled") {
       const publish = new Date(data.get("publishAt"));

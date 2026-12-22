@@ -62,6 +62,9 @@ namespace CodeCampus.API.Services
 
         public async Task<DisplayExamDto?> UpdateExamAsync(int examId, UpdateExamDto examDto, int actorUserId, bool isAdmin)
         {
+            // Serialize changing/cancelling a schedule with the publication worker.
+            await using var tx = await db.Database.BeginTransactionAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Exams WHERE Id={examId} FOR UPDATE");
             var exam = await db.Exams
                 .Include(e => e.Section)
                 .FirstOrDefaultAsync(e => e.Id == examId);
@@ -105,11 +108,13 @@ namespace CodeCampus.API.Services
 
             exam.SchedulePublication(examDto.PublishAt.HasValue ? NormalizeToUtc(examDto.PublishAt.Value) : null);
             await db.SaveChangesAsync();
+            await tx.CommitAsync();
             return MapToDisplayDto(exam);
         }
 
         public async Task<StudentExamDto?> GetExamByTitleAsync(int sectionId, string title, int actorUserId, string actorRole)
         {
+            if (actorRole == "Student") await PublicationWorker.PublishDueAsync(db);
             var section = await db.Sections
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == sectionId);
@@ -154,6 +159,7 @@ namespace CodeCampus.API.Services
 
         public async Task<IEnumerable<StudentExamDto>> GetAllExamsAsync(bool onlyVisible, int actorUserId, string actorRole)
         {
+            if (actorRole == "Student") await PublicationWorker.PublishDueAsync(db);
             var retired=db.Retired("exam");
             var links=db.Targets(true);
             var query = db.Exams.AsNoTracking().Where(e=>e.Section!.Semester!.IsActive&&!retired.Contains(e.Id));
@@ -175,10 +181,10 @@ namespace CodeCampus.API.Services
                     e.Section.Semester.IsActive);
             }
 
-            if (onlyVisible)
-            {
+            if (actorRole == "Student")
+                query = StudentList(query);
+            else if (onlyVisible)
                 query = query.Where(e => e.Status == ExamStatus.Published);
-            }
 
             var exams = await query
                 .OrderByDescending(e => e.StartTime)
@@ -194,6 +200,7 @@ namespace CodeCampus.API.Services
 
         public async Task<StudentExamDto?> GetExamByIdAsync(int examId, int actorUserId, string actorRole)
         {
+            if (actorRole == "Student") await PublicationWorker.PublishDueAsync(db);
             var exam = await db.Exams
                 .AsNoTracking()
                 .Include(e => e.Section)
@@ -231,6 +238,7 @@ namespace CodeCampus.API.Services
 
         public async Task<IEnumerable<StudentExamDto>> GetExamsBySectionIdAsync(int sectionId, bool onlyVisible, int actorUserId, string actorRole)
         {
+            if (actorRole == "Student") await PublicationWorker.PublishDueAsync(db);
             var section = await db.Sections
                 .AsNoTracking()
                 .FirstOrDefaultAsync(s => s.Id == sectionId);
@@ -262,10 +270,10 @@ namespace CodeCampus.API.Services
             var related=db.Targets(true).Where(x=>x.SectionId==sectionId).Select(x=>x.ActivityId);
             var query=db.Exams.AsNoTracking().Where(e=>related.Contains(e.Id));
 
-            if (onlyVisible)
-            {
+            if (actorRole == "Student")
+                query = StudentList(query);
+            else if (onlyVisible)
                 query = query.Where(e => e.Status == ExamStatus.Published);
-            }
 
             var retired=db.Retired("exam");
             var exams = await query.Where(e=>!retired.Contains(e.Id))
@@ -276,7 +284,7 @@ namespace CodeCampus.API.Services
             if (actorRole is "Admin" or "Instructor")
                 return exams.Select(MapToDisplayDto).ToList();
 
-            return exams.Select(MapToStudentDto).ToList();
+            return exams.Select(e => MapToStudentDto(e) with { SectionId = sectionId }).ToList();
         }
 
         public async Task<bool> PublishExamAsync(int examId, int actorUserId, bool isAdmin)
@@ -356,10 +364,21 @@ namespace CodeCampus.API.Services
                 : DateTime.SpecifyKind(dateTime, DateTimeKind.Utc);
         }
 
+        // List metadata only. Detail, questions and attempts still require publication.
+        private static IQueryable<Exam> StudentList(IQueryable<Exam> query)
+        {
+            var now = DateTime.UtcNow;
+            return query.Where(e => e.Status == ExamStatus.Published ||
+                (e.Status == ExamStatus.Draft && e.PublishAt.HasValue && e.PublishAt > now &&
+                 e.Section!.IsActive && e.Section.Semester!.IsActive));
+        }
+
         private static StudentExamDto MapToStudentDto(Exam exam)
         {
             return new StudentExamDto
             {
+                Status = exam.Status,
+                PublishAt = exam.PublishAt,
                 Id = exam.Id,
                 SectionId = exam.SectionId,
                 Title = exam.Title,
@@ -367,9 +386,9 @@ namespace CodeCampus.API.Services
                 StartTime = exam.StartTime,
                 EndTime = exam.EndTime,
                 MaxAttempts = exam.MaxAttempts,
-                IsUpcoming = exam.IsUpcoming,
+                IsUpcoming = exam.PublishAt.HasValue || exam.IsUpcoming,
                 IsExpired = exam.IsExpired,
-                CanStartNewAttempt = exam.CanStartNewAttempt
+                CanStartNewAttempt = exam.Status == ExamStatus.Published && exam.CanStartNewAttempt
             };
         }
 
